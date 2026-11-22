@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
-import { Upload, FileImage, Play, ChevronRight, Boxes, BookOpen } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Play, ChevronRight, Boxes, BookOpen } from "lucide-react";
 import { PageHeader, Panel, Metric, ButtonPro } from "@/components/ui-pro/Panel";
 import { Pipeline } from "@/components/pipeline/Pipeline";
 import { StatusBadge } from "@/components/ui-pro/StatusBadge";
@@ -10,8 +10,7 @@ import { EmptyState } from "@/components/ui-pro/EmptyState";
 import { ConfirmDialog } from "@/components/ui-pro/ConfirmDialog";
 import { LocalBackendNotice } from "@/components/shell/BackendNotices";
 import { EnginePicker } from "@/components/shell/EnginePicker";
-import { collectFilesFromDataTransfer } from "@/lib/collectUploadFiles";
-import { openFilePicker } from "@/lib/openFilePicker";
+import { DatasetDropzone } from "@/components/upload/DatasetDropzone";
 import {
   backendUnavailableReasonFor,
   cancelCurrentPipeline,
@@ -56,10 +55,6 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   useHardwareTelemetry(true);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement>(null);
-  const [drag, setDrag] = useState(false);
-  const [dropBusy, setDropBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [control, setControl] = useState<"pause" | "cancel" | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -164,27 +159,13 @@ function Dashboard() {
     }
   }
 
-  const handleFiles = useCallback((files: FileList | File[]) => {
-    const list = Array.from(files);
-    if (list.length > 0) void uploadImagesForCurrentJob(list);
-  }, []);
-
-  const onDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault();
-    setDrag(false);
-    setDropBusy(true);
-    try {
-      const collected = await collectFilesFromDataTransfer(e.dataTransfer);
-      if (collected.length > 0) {
-        await uploadImagesForCurrentJob(collected);
-      } else {
-        toast.error("No supported images found in drop");
-      }
-    } catch {
-      toast.error("Could not read dropped files");
-    } finally {
-      setDropBusy(false);
+  const handleUpload = useCallback(async (files: File[]): Promise<boolean> => {
+    if (!useAppStore.getState().currentJob) {
+      const job = await createNewJob();
+      if (!job) return false;
     }
+    await uploadImagesForCurrentJob(files);
+    return useAppStore.getState().upload.status === "success";
   }, []);
 
   return (
@@ -250,121 +231,44 @@ function Dashboard() {
             </div>
           }
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png"
-            multiple
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) handleFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <input
-            ref={folderInputRef}
-            type="file"
-            accept="image/jpeg,image/png"
-            multiple
-            className="hidden"
-            {...({
-              webkitdirectory: "",
-              directory: "",
-            } as React.InputHTMLAttributes<HTMLInputElement>)}
-            onChange={(e) => {
-              if (e.target.files?.length) handleFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDrag(true);
-            }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={onDrop}
-            className={cn(
-              "relative flex flex-col items-center justify-center rounded-sm border border-dashed p-8 transition-colors",
-              drag
-                ? "border-selected bg-selected/6"
-                : "border-border-strong bg-surface-2/60 hover:bg-surface-2",
-            )}
+          <DatasetDropzone
+            blockedReason={offlineReason}
+            uploading={upload.status === "uploading"}
+            hasJob={Boolean(currentJob)}
+            onUpload={handleUpload}
           >
-            <div className="grid h-12 w-12 place-items-center rounded-sm border border-border-strong bg-surface-3">
-              <Upload className="h-5 w-5 text-bronze" strokeWidth={1.6} />
-            </div>
-            <div className="mt-3 mono text-[13px] text-ivory">Drop images or a folder to begin</div>
-            <div className="mt-1 text-[11px] text-muted-foreground">
-              Supports JPG · JPEG · PNG &nbsp;·&nbsp; 24 to 500 views recommended
-            </div>
-            {!currentJob && (
-              <div className="mt-2 text-[11px] text-warning">
-                Create a job before uploading images.
-              </div>
-            )}
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <ButtonPro
-                variant="bronze"
-                size="sm"
-                reason={offlineReason}
-                disabled={!currentJob || upload.status === "uploading" || dropBusy}
-                onClick={() => {
-                  if (!openFilePicker(fileInputRef.current)) {
-                    toast.error("Could not open file chooser");
-                  }
+            <EnginePicker />
+            <ButtonPro
+              variant="outline"
+              size="sm"
+              reason={offlineReason}
+              onClick={() => void createNewJob()}
+            >
+              Create New Job
+            </ButtonPro>
+            {jobs.length > 0 && (
+              <select
+                disabled={Boolean(offlineReason)}
+                aria-label="Continue an existing job"
+                className="mono h-8 rounded-sm border border-border bg-surface-2 px-2 text-[11px] text-ivory disabled:cursor-not-allowed disabled:opacity-50"
+                defaultValue=""
+                onChange={(e) => {
+                  const jobId = e.target.value;
+                  e.target.value = "";
+                  if (jobId) void openExistingJob(jobId);
                 }}
               >
-                <FileImage className="h-3 w-3" /> Browse files
-              </ButtonPro>
-              <ButtonPro
-                variant="outline"
-                size="sm"
-                reason={offlineReason}
-                disabled={!currentJob || upload.status === "uploading" || dropBusy}
-                onClick={() => {
-                  if (!openFilePicker(folderInputRef.current)) {
-                    toast.error("Could not open folder chooser");
-                  }
-                }}
-              >
-                Browse folder
-              </ButtonPro>
-              <EnginePicker />
-              <ButtonPro
-                variant="outline"
-                size="sm"
-                reason={offlineReason}
-                onClick={() => void createNewJob()}
-              >
-                Create New Job
-              </ButtonPro>
-              {jobs.length > 0 && (
-                <select
-                  disabled={Boolean(offlineReason)}
-                  aria-label="Continue an existing job"
-                  className="mono h-8 rounded-sm border border-border bg-surface-2 px-2 text-[11px] text-ivory disabled:cursor-not-allowed disabled:opacity-50"
-                  defaultValue=""
-                  onChange={(e) => {
-                    const jobId = e.target.value;
-                    e.target.value = "";
-                    if (jobId) void openExistingJob(jobId);
-                  }}
-                >
-                  <option value="" disabled>
-                    Continue existing job
+                <option value="" disabled>
+                  Continue existing job
+                </option>
+                {jobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {job.id} · {job.name}
                   </option>
-                  {jobs.map((job) => (
-                    <option key={job.id} value={job.id}>
-                      {job.id} · {job.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            {dropBusy && (
-              <div className="mt-2 text-[11px] text-muted-foreground">Reading dropped files…</div>
+                ))}
+              </select>
             )}
-          </div>
+          </DatasetDropzone>
 
           {upload.status === "uploading" && (
             <div className="mt-4">
