@@ -54,4 +54,4 @@ export const HARDWARE_HELPER_MESSAGE =
   "Live telemetry refreshes every 1.5s while the dashboard is open.";
 
 /** Shown only while the backend is confirmed offline. */
-export const OWNER_CONTACT_EMAIL = "parth.jd.261105@gmail.com";
+export const OWNER_CONTACT_EMAIL = "support.nerf@gmail.com";
