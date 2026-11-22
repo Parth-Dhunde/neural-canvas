@@ -1,14 +1,21 @@
 # NeuralCanvas
 
-**Turn a set of photographs of an object into a coloured 3D mesh, entirely on your own machine.**
+**Turn a set of photographs of an object into a coloured 3D mesh.**
 
-NeuralCanvas is a full-stack web application around a multi-view 3D reconstruction pipeline. You upload photographs of an object, and it removes the backgrounds, estimates camera poses with [COLMAP](https://colmap.github.io/), trains a neural radiance field with NVIDIA [Instant-NGP](https://github.com/NVlabs/instant-ngp), extracts and cleans a mesh, and exports it as GLB, OBJ and PLY. A browser workspace shows every stage, the live logs, hardware telemetry and a 3D preview of the result.
+NeuralCanvas is a full-stack web application around a multi-view 3D reconstruction pipeline. You upload photographs of an object; it removes the backgrounds, estimates camera poses with [COLMAP](https://colmap.github.io/), trains a neural radiance field with NVIDIA [Instant-NGP](https://github.com/NVlabs/instant-ngp), extracts and cleans a mesh, and exports it as GLB, OBJ and PLY. A browser workspace shows every stage, the live logs, hardware telemetry and a 3D preview of the result.
+
+It runs in two modes:
+
+- **Local mode** — the browser talks to a FastAPI backend on your own GPU workstation. This is the established, tested workflow.
+- **Cloud mode** — a Vercel-hosted frontend and a Render-hosted API with Neon PostgreSQL and private Backblaze B2 storage; reconstruction still runs on your workstation through a manually started, pull-based GPU worker. **Cloud mode is implemented and tested locally against embedded PostgreSQL and an S3 emulator, but it has not been deployed or verified against the real Vercel, Render, Neon or B2 services.**
 
 ![NeuralCanvas dashboard (dark theme)](docs/screenshots/dashboard-dark.png)
 
-> **Status: alpha, under active development.** The image-to-3D pipeline works end to end on a single Linux workstation. See [Limitations](#limitations) and [Roadmap](#roadmap) before relying on it.
+> **Status: alpha.** Local mode works end to end on a single Linux workstation. Cloud mode is **not deployed**; see [Deployment status](#deployment-status) and [Limitations](#limitations).
 >
 > **New to NeuralCanvas?** The in-app **[user guide](#user-guide)** (`/guide`) walks through photographing an object, running the pipeline and exporting the model.
+>
+> **Contact:** support.nerf@gmail.com
 
 ---
 
@@ -17,235 +24,259 @@ NeuralCanvas is a full-stack web application around a multi-view 3D reconstructi
 - [Features](#features)
 - [How the pipeline works](#how-the-pipeline-works)
 - [Architecture](#architecture)
+- [Cloud mode](#cloud-mode)
 - [Requirements](#requirements)
-- [Installation](#installation)
+- [Local installation](#local-installation)
 - [Configuration](#configuration)
-- [Running NeuralCanvas](#running-neuralcanvas)
+- [Running locally](#running-locally)
 - [Using the application](#using-the-application)
 - [User guide](#user-guide)
 - [Export formats](#export-formats)
 - [API overview](#api-overview)
 - [Project structure](#project-structure)
 - [Testing](#testing)
+- [CI/CD](#cicd)
+- [Deployment status](#deployment-status)
 - [Limitations](#limitations)
-- [Roadmap](#roadmap)
+- [Not yet implemented](#not-yet-implemented)
 - [Text-to-3D (future direction)](#text-to-3d-future-direction)
 - [Screenshots](#screenshots)
 - [Credits and licences](#credits-and-licences)
 
 ## Features
 
-- **Multi-image reconstruction.** Upload JPG/PNG photographs (or a folder) into a job and run a seven-stage pipeline.
-- **Background removal.** Masks each image with [rembg](https://github.com/danielgatis/rembg) before reconstruction.
+Implemented and tested in local mode:
+
+- **Multi-image reconstruction.** Upload JPG/PNG photographs into a job and run a seven-stage pipeline.
+- **Dataset selection.** *Browse files* (multiple images), *Browse folder* (the native folder picker; sub-folders at any depth are included) and drag and drop of images or whole folder trees. Selected images are listed with their folder paths before anything is uploaded; unsupported, oversized, duplicate and unreadable items are reported. Files with the same name in different sub-folders get folder-qualified names.
+- **Background removal** with [rembg](https://github.com/danielgatis/rembg).
 - **Camera estimation.** COLMAP feature extraction, exhaustive matching and sparse mapping, converted to an Instant-NGP `transforms.json`. The stage fails clearly when too few images register.
-- **Neural reconstruction.** Instant-NGP training runs as a subprocess, with live progress, loss and step-rate logging.
-- **Mesh extraction.** Marching cubes over the trained density field.
-- **Mesh cleanup.** Repair, floater removal, Taubin smoothing and adaptive quadric decimation. The Stage 5 mesh is never modified.
+- **Neural reconstruction.** Instant-NGP training as a subprocess, with live progress, loss and step-rate logging.
+- **Mesh extraction** (marching cubes) and **mesh cleanup** (repair, floater removal, Taubin smoothing, adaptive decimation). The Stage 5 mesh is never modified.
 - **Verified exports.** Original and cleaned meshes in GLB, OBJ and PLY, each checked on disk before it is offered.
-- **3D viewer.** A Three.js preview with wireframe and stats, plus the original and masked source images.
+- **3D viewer** (Three.js) with wireframe, statistics, a PNG snapshot of the view, and the original and masked source images.
 - **Live monitoring.** Per-stage progress, an incremental log terminal, and GPU/CPU/RAM/VRAM telemetry from `nvidia-smi`.
-- **Recorded statistics only.** Job status, final loss, throughput (steps/s), checkpoints, peak VRAM, training time and total pipeline time come from recorded job data. A value that was never captured for an older run reads **Not recorded**; one that the pipeline does not measure at all (PSNR) reads **Not evaluated**. Neither is ever shown as a number.
-- **Built-in user guide** at `/guide`: capture tips, the seven stages, reading the statistics, exporting, and troubleshooting.
-- **Resumable pipeline.** Run the whole pipeline, run or retry a single stage, or reset from a stage, without repeating earlier work.
-- **Dark (Graphite) and light (Sand) themes**: blue-tinted graphite with copper and champagne accents, and sand, taupe and champagne with a lavender haze, built on one shared set of design tokens. Cyan/soft blue marks selected and focused elements. The log terminal stays a dark console in both themes.
-- **Adjustable sidebar**: drag its edge (or use the arrow keys on the handle) to resize it, collapse it to an icon rail, double-click the handle to reset. Width and collapsed state are remembered in the browser. On phones it is a menu drawer instead.
+- **Run control.** Run the whole pipeline, run or retry one stage, reset from a stage, and pause, resume or cancel a running pipeline.
+- **Job management.** Jobs table with search, filters, sorting and pagination; CSV export; single and bulk deletion with confirmation (running jobs are refused; deletion removes only the job's own folder, never follows symlinks, and is idempotent). `PROTECTED_JOB_IDS` makes chosen jobs undeletable.
+- **Backend availability.** Connected / Checking / Disconnected status with automatic reconnection; backend-dependent actions are disabled with an explanation while offline.
+- **Recorded statistics only.** Values that were never captured read **Not recorded**; PSNR, which the pipeline does not measure, reads **Not evaluated**.
+- **Settings** saved in the browser: backend URL (with a connection test), default engine, dense tables and terminal-on-launch; pipeline parameters are shown read-only from the backend.
+- **Built-in user guide** at `/guide`, dark (Graphite) and light (Sand) themes, and a resizable, collapsible sidebar.
+
+Implemented and tested locally, **not verified in production** (cloud mode):
+
+- Cloud API with owner authentication through a server-side proxy, single-use transfer tokens, and a job queue served to a pull-based GPU worker.
+- Storage and bandwidth accounting with crash-safe upload recovery; see [Cloud mode](#cloud-mode).
 
 ## How the pipeline works
 
-Each job is a folder under `jobs/<job_id>/`. Stage state (status, progress, start and end times) is stored in `pipeline.json` and job metadata in `metadata.json`. A job's overall status and progress are always derived by the backend from the persisted stages, so they stay correct across restarts and for jobs created by older versions.
+Each job is a folder under `jobs/<job_id>/`. Stage state (status, progress, start and end times) is stored in `pipeline.json` and job metadata in `metadata.json`. A job's overall status and progress are always derived from the persisted stages, so they stay correct across restarts and for jobs created by older versions.
 
 | # | Stage | What happens | Main output |
 |---|---|---|---|
 | 1 | **Upload** | Images are validated (JPG/PNG, max 50 MB and 40 MP each, max 100 files per request) and thumbnails are generated. | `uploaded_images/` |
 | 2 | **Background removal** | rembg produces an RGBA cut-out for each image. | `masked_images/` |
-| 3 | **Camera estimation** | COLMAP `feature_extractor` → `exhaustive_matcher` → `mapper`. The best sparse model is converted to `transforms.json`. The stage fails if fewer than `COLMAP_MIN_REGISTRATION_RATIO` of the images register. | `camera/transforms/transforms.json` |
-| 4 | **Reconstruction** | Instant-NGP `scripts/run.py --scene … --n_steps … --save_snapshot …`. Final loss, steps/s, checkpoint count and peak VRAM (sampled with `nvidia-smi`) are recorded. | `instant_ngp/snapshot.msgpack`, `training.log` |
-| 5 | **Mesh generation** | Instant-NGP marching cubes (`--marching_cubes_res`, `--marching_cubes_density_thresh`). | `meshes/<run>/mesh.{ply,obj,glb}` |
-| 6 | **Mesh cleanup** | trimesh repair, removal of small disconnected pieces, Taubin smoothing, and decimation above a face-count threshold. A `cleanup.json` report is written. | `meshes/<run>/cleanup/<id>/mesh.{ply,obj,glb}` |
-| 7 | **Export** | Verifies the original and cleaned files on disk and writes a manifest. The viewer prefers the cleaned GLB. | `exports/manifest.json` |
+| 3 | **Camera estimation** | COLMAP `feature_extractor` → `exhaustive_matcher` → `mapper`; the best sparse model becomes `transforms.json`. Fails if fewer than `COLMAP_MIN_REGISTRATION_RATIO` of the images register. | `camera/transforms/transforms.json` |
+| 4 | **Reconstruction** | Instant-NGP `scripts/run.py --scene … --n_steps … --save_snapshot …`. Final loss, steps/s, checkpoint count and peak VRAM are recorded. | `instant_ngp/snapshot.msgpack`, `training.log` |
+| 5 | **Mesh generation** | Instant-NGP marching cubes. | `meshes/<run>/mesh.{ply,obj,glb}` |
+| 6 | **Mesh cleanup** | trimesh repair, removal of small disconnected pieces, Taubin smoothing, decimation above a face-count threshold; a `cleanup.json` report. | `meshes/<run>/cleanup/<id>/mesh.{ply,obj,glb}` |
+| 7 | **Export** | Verifies the original and cleaned files and writes a manifest. The viewer prefers the cleaned GLB. | `exports/manifest.json` |
 
-### About Instant-NGP
+### COLMAP and Instant-NGP
 
-[Instant-NGP](https://github.com/NVlabs/instant-ngp) (Müller et al., SIGGRAPH 2022) trains a NeRF in minutes using a multiresolution hash encoding and fully fused CUDA MLPs.
+Neither engine is shipped with NeuralCanvas. Both are separate local builds, called as subprocesses behind adapter interfaces (`backend/app/engines/<kind>/`):
 
-NeuralCanvas does not ship Instant-NGP. It drives your local build through its own `scripts/run.py`, using the interpreter set in `INSTANT_NGP_PYTHON`, which must match the Python version the `pyngp` bindings were compiled for.
-
-On startup the backend checks that the checkout, the build and the Python bindings are present, and blocks reconstruction with a clear error if they are not.
+- **COLMAP** is found through `COLMAP_BINARY` (a name on `PATH` or an absolute path). A CPU build works (`COLMAP_USE_GPU=false`). Camera estimation occasionally fails to register enough images on the first attempt; retrying the stage usually succeeds (the cloud worker retries it once automatically).
+- **Instant-NGP** ([Müller et al., SIGGRAPH 2022](https://github.com/NVlabs/instant-ngp)) is driven through its own `scripts/run.py`, using `INSTANT_NGP_PYTHON`, which must be the Python version its `pyngp` bindings were compiled for (3.10 here). On startup the backend checks the checkout, the build and the bindings and blocks reconstruction with a clear error if one is missing.
 
 ## Architecture
+
+### Local mode
 
 ```mermaid
 flowchart LR
     subgraph Browser
         UI["Frontend<br/>React 19 · TanStack Start · Vite"]
     end
-
-    subgraph Backend["FastAPI backend (website/backend)"]
+    subgraph Backend["FastAPI backend (backend/, app.main)"]
         API["REST API<br/>/api/jobs · /api/dashboard · /api/system · /api/hardware"]
         PM["Pipeline manager<br/>stage registry · per-job lock · logs"]
         Store[("jobs/{job_id}/<br/>metadata.json · pipeline.json<br/>images · snapshots · meshes")]
-        S1["1 Upload"] --> S2["2 Background removal<br/>(rembg)"] --> S3["3 Camera estimation"]
-        S3 --> S4["4 Reconstruction"] --> S5["5 Mesh generation"] --> S6["6 Mesh cleanup<br/>(trimesh)"] --> S7["7 Export<br/>GLB · OBJ · PLY"]
     end
-
     subgraph Engines["Local engines (outside this repository)"]
-        COLMAP["COLMAP<br/>CPU build"]
+        COLMAP["COLMAP"]
         NGP["Instant-NGP<br/>CUDA build + pyngp"]
     end
-
-    UI -- "HTTP / JSON (polling)" --> API
-    API --> PM
-    PM --> S1
-    PM <--> Store
-    S3 -- subprocess --> COLMAP
-    S4 -- subprocess --> NGP
-    S5 -- subprocess --> NGP
+    UI -- "HTTP / JSON (polling)" --> API --> PM <--> Store
+    PM -- subprocess --> COLMAP
+    PM -- subprocess --> NGP
 ```
 
-- **Frontend** (`frontend/`): React 19 with TanStack Router/Start, TanStack Query, Zustand, Tailwind CSS 4, Three.js (react-three-fiber/drei) and Framer Motion. It polls the backend for pipeline state and incremental logs.
-- **Backend** (`backend/`): FastAPI, Pydantic and Uvicorn. Each engine sits behind an adapter interface (`app/engines/<kind>/base.py`), and the pipeline manager runs registered stages in order. Job state lives on the filesystem; there is no database.
-- **Engines**: COLMAP and Instant-NGP are separate local builds, called as subprocesses. They are **not** part of this repository.
+- **Frontend** (`frontend/`): React 19 with TanStack Router/Start, Zustand, Tailwind CSS 4, Three.js (react-three-fiber/drei), Framer Motion and sonner. It polls the backend for pipeline state and incremental logs.
+- **Backend** (`backend/`): FastAPI, Pydantic and Uvicorn. Job state lives on the filesystem; local mode uses no database.
+
+### Cloud mode
+
+```mermaid
+flowchart LR
+    B["Browser<br/>(Vercel Authentication)"]
+    V["Vercel<br/>frontend + server proxy<br/>(holds the owner token)"]
+    R["Render<br/>cloud API (app.cloud.main)<br/>sole B2 writer"]
+    N[("Neon PostgreSQL<br/>jobs, ledger, logs")]
+    S[("Backblaze B2<br/>private, versioned")]
+    W["GPU worker (workstation)<br/>python -m app.cloud.worker<br/>cloud-worker/jobs/"]
+    B -- "pages, JSON" --> V -- "JSON + owner token" --> R
+    B -- "image uploads (single-use token)" --> R
+    R --> N
+    R -- "PutObject / delete by version" --> S
+    B -. "downloads: version-pinned presigned GET (60 s)" .-> S
+    W -- "claim, heartbeat, logs, outputs" --> R
+    W -. "inputs: presigned GET (15 min)" .-> S
+```
+
+## Cloud mode
+
+Everything below is implemented and covered by automated tests that use embedded PostgreSQL (`pgserver`) and in-memory or emulated S3 storage. A local end-to-end run (cloud API under Uvicorn, PostgreSQL, a moto S3 server and the real worker running the real COLMAP/Instant-NGP pipeline on 52 photos) completed all seven stages, produced all six exports through version-pinned downloads, and cleaned up completely on deletion. **None of it has run against the real providers yet.**
+
+**Components**
+
+| Component | Where | Code |
+|---|---|---|
+| Frontend + server proxy | Vercel | `frontend/` with `VITE_CLOUD_MODE=1`; `src/lib/cloudProxy.ts` |
+| Cloud API | Render (free web service) | `backend/app/cloud/main.py`, `api.py` |
+| Database | Neon PostgreSQL (pooled connection) | `backend/app/cloud/migrations/` |
+| Object storage | Private Backblaze B2 bucket (S3 API) | `backend/app/cloud/storage.py` |
+| GPU worker | Your workstation, started manually | `backend/app/cloud/worker/` |
+
+**Security model**
+
+- The site is meant to be private behind Vercel Authentication. The Vercel server adds the owner token to API calls; the browser never sees it, and `VITE_*` variables contain no secrets.
+- The worker has its own token, accepted only by worker routes; every per-job worker call must carry the lease's fencing token.
+- Only Render holds B2 credentials and writes to B2. Browsers and the worker receive short-lived, version-pinned download links; there are no presigned uploads.
+- The app role in Neon can read tables and call a fixed list of `SECURITY DEFINER` functions; all ledger changes go through those functions, with state-transition triggers.
+
+**Job lifecycle**
+
+1. The owner creates a job and requests upload slots; each image is sent to Render with a single-use token, checked (size, SHA-256, file type) and written to B2.
+2. **Start** queues the job (`waiting → queued`).
+3. The worker claims it (`queued → running`) with a lease and a fencing token, downloads the originals through version-pinned links, verifies their SHA-256 and runs the unchanged local pipeline in `cloud-worker/jobs/<job_id>` through the local API in-process.
+4. Heartbeats extend the lease and carry stage progress; logs are shipped in batches; owner cancellation reaches the running pipeline.
+5. Exports are relayed back through Render; the worker reports `completed`, `failed` or `cancelled` and removes the job folder after a successful run (failed or cancelled folders are kept 7 days, 20 GB at most).
+6. If the worker disappears, the lease expires and the job is requeued (two attempts by default), and outputs of the abandoned run are deleted.
+7. Deleting a job is refused while it runs; otherwise its objects are deleted by version and the rows are removed once storage is confirmed empty.
+
+**Storage and bandwidth accounting**
+
+- Logical storage quota: 6 GiB. Each object is charged `D × max(n, 1)` while pending and `D × n` afterwards (`n` = upload attempts not yet released); unexplained objects found by periodic bucket scans are added on top. Reservations are released only after a listing confirms the objects are gone, and an attempt whose outcome is unclear keeps its reservation until reconciliation proves it safe. This is an application-enforced logical quota under stated assumptions about B2 (a write that finishes very late is detected and deleted by the next scan), **not a provider-guaranteed physical limit**.
+- Render bandwidth: an application budget of 3.5 GiB per month (database maximum 4 GiB), reserved before each transfer. The owner records Render's dashboard meter with an admin command; transfers stop when the meter reaches 4.5 GB. The application's count is an estimate; Render's meter is authoritative.
+- Limits: 50 MB per image, 100 images and 500 MB of originals per job, 200 MB of outputs per job; at most 2 concurrent uploads and 512 MiB of temporary disk on Render.
+
+**Cloud mode differences from local mode:** pausing, running single stages and hardware telemetry are local-only; masked images are not stored in the cloud; previews show the originals.
 
 ## Requirements
 
-### Software
-
 | Component | Version / notes |
 |---|---|
-| OS | Linux. Developed and tested on Arch Linux; other platforms are untested. |
-| Python | **3.10** for the backend virtual environment. It must match the Python used to build Instant-NGP's `pyngp`. |
-| Node.js | **22.12 or newer** (required by TanStack Start); npm. Tested with Node 26. |
-| NVIDIA driver + CUDA toolkit | Whatever your Instant-NGP build needs. Developed with driver 610 / CUDA 13.3. |
-| COLMAP | A local build or a packaged binary. CPU-only works (`COLMAP_USE_GPU=false`). |
+| OS | Linux. Developed and tested on Arch Linux. |
+| Python | **3.10** for the backend virtual environment (must match Instant-NGP's `pyngp`). |
+| Node.js | **22.12 or newer** and npm (tested with Node 26). |
+| NVIDIA driver + CUDA | As required by your Instant-NGP build. |
+| COLMAP | A local build or a packaged binary; CPU-only works. |
 | Instant-NGP | A local CUDA build with Python bindings (`build/pyngp*.so`). |
 
-### Hardware
+Hardware used for development: an **RTX 2050 with 4 GB VRAM** handled ~100 images at 800×800 (peak ≈1.35 GB during training; 35,000 steps in about 21 minutes), ~15 GB RAM, a multi-core x86-64 CPU (COLMAP on CPU is the slowest stage). Allow a few hundred MB of disk per job; the cloud worker needs 10 GB free before it claims a job.
 
-| | Minimum (what this project was developed on) | Recommended |
-|---|---|---|
-| GPU | NVIDIA GPU supported by Instant-NGP. An **RTX 2050 with 4 GB VRAM** works for ~100 images at 800×800 (measured peak ≈1.35 GB during training). | 8 GB+ VRAM for larger or higher-resolution captures |
-| RAM | ~15 GB | 16 GB+ |
-| CPU | Multi-core x86-64. COLMAP on CPU is the slowest stage on modest CPUs. | More cores speed up COLMAP |
-| Disk | A few hundred MB per job (images, COLMAP database, snapshot, meshes) | SSD with tens of GB free |
+## Local installation
 
-On the 4 GB card, 35,000 training steps took about 21 minutes. Larger datasets, higher image resolutions or other GPU workloads can exceed 4 GB.
-
-## Installation
-
-**What this repository contains.** This repository holds the NeuralCanvas application source: the FastAPI backend (`backend/`) and the web frontend (`frontend/`). It does **not** include COLMAP, Instant-NGP, model weights, datasets or job data. The two reconstruction engines are external prerequisites: install them yourself (step 2) and point the backend at them in `backend/.env` (see [Configuration](#configuration)).
-
-**Two kinds of paths.** Paths such as `backend/.env` or `frontend/src/` are relative to the cloned repository. Relative paths *inside* `backend/.env` (for example `JOBS_ROOT=jobs`) are instead resolved against the **workspace root**, which is outside the repository:
-
-- by default, the directory that contains the cloned repository;
-- if a directory further up contains both `engines/instant-ngp/` and `website/backend/`, that directory (`app/core/paths.py`).
-
-Absolute paths in `.env` are used as given. The commands below assume this layout, where only `website/` comes from GitHub:
+This repository contains the backend (`backend/`) and frontend (`frontend/`) only — not COLMAP, Instant-NGP, model weights, datasets or job data. Relative paths *inside* `backend/.env` (such as `JOBS_ROOT=jobs`) resolve against the **workspace root**, the directory containing the clone (or a directory further up that contains both `engines/instant-ngp/` and `website/backend/`):
 
 ```
-<workspace>/              ← any directory you choose (not part of the repository)
+<workspace>/
 ├── website/              ← this repository, cloned as "website"
-├── engines/instant-ngp/  ← optional: your own Instant-NGP build (matches the default INSTANT_NGP_ROOT)
-└── jobs/                 ← created by the backend at runtime
+├── engines/instant-ngp/  ← optional: your Instant-NGP build (default INSTANT_NGP_ROOT)
+├── jobs/                 ← local jobs, created by the backend
+└── cloud-worker/jobs/    ← cloud worker jobs, created by the worker (never shared with jobs/)
 ```
 
-### 1. Clone
-
 ```bash
-mkdir neuralcanvas && cd neuralcanvas      # your workspace root
+mkdir neuralcanvas && cd neuralcanvas
 git clone https://github.com/Parth-Dhunde/neural-canvas.git website
-```
 
-### 2. Install the reconstruction engines (not included)
+# Engines: build Instant-NGP with Python bindings and install COLMAP, following their docs.
 
-Follow each project's own instructions. NeuralCanvas only calls the results:
-
-- **Instant-NGP**: clone and build it *with Python bindings* ([build instructions](https://github.com/NVlabs/instant-ngp#building-instant-ngp-windows--linux)), in any location. The checkout must contain `build/pyngp.cpython-310-*.so` (or the equivalent for your Python version) and `scripts/run.py`. Set `INSTANT_NGP_ROOT` in `backend/.env` to the checkout's absolute path, or place the checkout at `<workspace>/engines/instant-ngp` to use the default.
-- **COLMAP**: install a packaged binary or [build it from source](https://colmap.github.io/install.html). Then either put `colmap` on your `PATH` or set `COLMAP_BINARY` in `backend/.env` to the executable's absolute path.
-
-### 3. Backend
-
-```bash
 cd website/backend
-python3.10 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install pytest            # only needed to run the test suite
-cp .env.example .env          # then edit .env (see Configuration)
+python3.10 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt            # add -r requirements-test.txt to run the tests
+cp .env.example .env                       # then edit (see Configuration)
+
+cd ../frontend
+npm install
 ```
 
 `rembg` downloads its U²-Net model on first use (into `~/.u2net/`).
 
-### 4. Frontend
-
-```bash
-cd website/frontend
-npm install
-```
-
 ## Configuration
 
-All backend settings are read from `backend/.env` in the repository (see [`backend/.env.example`](backend/.env.example)). `.env` is ignored by git. The defaults are safe, and the file needs no secrets or API keys.
+### Local backend (`backend/.env`, ignored by Git; see `.env.example`)
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `JOBS_ROOT` | `jobs` | Job workspaces. Relative to the workspace root (outside the repository), or an absolute path |
-| `COLMAP_BINARY` | `colmap` | COLMAP executable name or absolute path |
-| `COLMAP_USE_GPU` | `false` | Use COLMAP's GPU SIFT/matching if your build supports it |
-| `COLMAP_CAMERA_MODEL` | `OPENCV` | COLMAP camera model |
-| `COLMAP_MIN_REGISTRATION_RATIO` | `0.5` | Fail Stage 3 if fewer than this fraction of masked images register |
-| `INSTANT_NGP_ROOT` | `engines/instant-ngp` | Your external Instant-NGP checkout (not included in this repository). Relative to the workspace root, or an absolute path |
-| `INSTANT_NGP_PYTHON` | `python3` | Interpreter that can import `pyngp`. **Use an absolute path** (for example `…/website/backend/.venv/bin/python`) so the result doesn't depend on `PATH`. |
+| `JOBS_ROOT` | `jobs` | Job workspaces (relative to the workspace root, or absolute) |
+| `PROTECTED_JOB_IDS` | empty | Comma-separated job ids the API refuses to delete |
+| `COLMAP_BINARY` / `COLMAP_USE_GPU` / `COLMAP_CAMERA_MODEL` | `colmap` / `false` / `OPENCV` | COLMAP executable and options |
+| `COLMAP_MIN_REGISTRATION_RATIO` | `0.5` | Minimum fraction of images Stage 3 must register |
+| `INSTANT_NGP_ROOT` | `engines/instant-ngp` | Your Instant-NGP checkout |
+| `INSTANT_NGP_PYTHON` | `python3` | Interpreter that can import `pyngp`; prefer an absolute path to the backend venv's Python |
 | `INSTANT_NGP_N_STEPS` | `35000` | Training steps |
-| `MESH_RESOLUTION` | `256` | Marching-cubes resolution |
-| `MESH_DENSITY_THRESHOLD` | `2.5` | Marching-cubes density threshold |
-| `MESH_CLEANUP_*` | see `.env.example` | Smoothing, floater removal and decimation parameters |
+| `MESH_RESOLUTION` / `MESH_DENSITY_THRESHOLD` | `256` / `2.5` | Marching cubes |
+| `MESH_CLEANUP_*` | see `.env.example` | Smoothing, floater removal and decimation |
 
-The bind address and port are not read from `.env`; they come from the `uvicorn --host` and `--port` flags (see [Running NeuralCanvas](#running-neuralcanvas)).
-
-Frontend (optional, `frontend/.env` in the repository):
+### Local frontend (`frontend/.env`, optional)
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VITE_BACKEND_URL` | `http://localhost:8000` | Backend base URL. You can also change it in **Settings**. |
+| `VITE_BACKEND_URL` | `http://localhost:8000` | Backend URL (also editable in Settings) |
 
-## Running NeuralCanvas
+### Cloud mode
 
-Start the backend and the frontend in two terminals.
+Names only; values are created during deployment and never committed (see [docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md)).
+
+| Where | Variables |
+|---|---|
+| Render (cloud API) | `CLOUD_MODE=1`, `DATABASE_URL` (Neon pooled, app role), `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `OWNER_TOKEN_SHA256`, `WORKER_TOKEN_SHA256` (one or two, comma-separated), `TRANSFER_ALLOWED_ORIGIN`; optional `LOG_LEVEL`, `TRANSFER_TMP_DIR`, `MAX_CONCURRENT_TRANSFERS`, `TEMP_DISK_BUDGET_BYTES`, `DB_POOL_MAX`, `RECONCILE_INTERVAL_SECONDS` |
+| Vercel, public (build time) | `VITE_CLOUD_MODE=1`, `VITE_TRANSFER_URL` (the Render URL) |
+| Vercel, server only | `CLOUD_MODE=1`, `CLOUD_API_URL`, `OWNER_TOKEN` (Sensitive) |
+| Workstation worker | `CLOUD_API_URL`, `WORKER_TOKEN`, `WORKER_ID` |
+| GitHub environments | `production`: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`; `neon-migrations`: `NEON_OWNER_DIRECT_URL` |
+
+Quotas, limits and the bandwidth budget live in the database (`neuralcanvas.limits`), controlled by the owner role, not in environment variables.
+
+## Running locally
 
 ```bash
 # Terminal 1 — backend
-cd website/backend
-source .venv/bin/activate
+cd website/backend && source .venv/bin/activate
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
 
-```bash
 # Terminal 2 — frontend
-cd website/frontend
-npm run dev
+cd website/frontend && npm run dev
 ```
 
-Open the URL Vite prints (by default **http://localhost:5173**). Interactive API docs are at **http://localhost:8000/docs**.
+Open the URL Vite prints (default **http://localhost:5173**); API docs are at **http://localhost:8000/docs**.
 
-On startup the backend logs whether the workspace, the Instant-NGP build and the Python bindings were found. The **Connected** badge in the top bar shows the same checks.
-
-> `--reload` restarts the server whenever a backend file changes. A pipeline run executes inside its HTTP request, so a reload interrupts it. Leave out `--reload` for long runs.
+> `--reload` restarts the server whenever a backend file changes, and a pipeline run executes inside its HTTP request, so a reload interrupts it. Leave out `--reload` for long runs.
 
 ## Using the application
 
-1. **Create a job.** On the Dashboard, choose **Create New Job** (or pick an existing job under *Continue existing job*).
-2. **Upload photographs.** Drag images or a folder onto the ingest area, or use **Browse files** / **Browse folder**.
-   - Take 24–500 sharp photos that circle the object, with plenty of overlap between neighbouring shots.
-   - Keep the lighting consistent and the background uncluttered.
-   - Transparent and very shiny objects are hard to reconstruct.
-3. **Start the reconstruction.** Click **Start Reconstruction** (or **Run remaining stages** on the Pipeline panel). Every remaining stage runs in order. If a stage fails, its error appears in the terminal and you can retry from that stage.
-4. **Monitor progress.** Watch the stage progress bars, the terminal (live, searchable logs), the hardware panel and the top-bar step indicator. A job's status is `waiting`, `running`, `paused`, `cancelled`, `failed` or `completed`, as reported by the backend.
-5. **Inspect the result.** When the run finishes, the **Pipeline Snapshot** shows the final loss, throughput, checkpoints, peak VRAM, training time and total pipeline time. Open **Viewer** to orbit the mesh, toggle wireframe, compare the cleaned and original meshes, and browse the original and masked images.
-6. **Export.** Download GLB, OBJ or PLY from the Viewer's export panel or through the API. **History** lists completed jobs with their exports, and failed jobs with the stage and error that stopped them.
+1. **Create a job** on the Dashboard (**Create New Job**, or *Continue existing job*). Choosing images without a job creates one when you upload.
+2. **Choose photographs**: **Browse files**, **Browse folder** or drag and drop images or folders. Review the list (folder paths, renamed duplicates, skipped files), then **Upload**.
+   - Take 24–500 sharp photos circling the object with plenty of overlap; consistent lighting, uncluttered background. Transparent and very shiny objects are hard.
+3. **Start Reconstruction.** Every remaining stage runs in order; a failed stage can be retried. Pause, resume and cancel are on the dashboard.
+4. **Monitor** stage progress, the searchable log terminal and the hardware panel.
+5. **Inspect** the Pipeline Snapshot and open **Viewer** to orbit the mesh, compare cleaned and original meshes, view source images and save a PNG snapshot.
+6. **Export** GLB, OBJ or PLY from the Viewer. **Jobs** lists, filters, exports (CSV) and deletes jobs; **History** shows finished runs.
 
-If the workspace contains experiment records (`<workspace>/outputs/experiments/*/*/metrics.json`, located via `OUTPUTS_ROOT`), the dashboard lists them separately as **Experimental · not production**. They are read-only, come from runs outside the normal pipeline, and never enter the production statistics.
-
-To re-run cleanup and export on an existing mesh without retraining:
+To re-run cleanup and export without retraining:
 
 ```bash
 curl -X POST http://localhost:8000/api/jobs/<job_id>/pipeline/stages/6/reset
@@ -255,84 +286,64 @@ curl -X POST http://localhost:8000/api/jobs/<job_id>/pipeline/stages/7/run
 
 ## User guide
 
-Open **Guide** in the sidebar, or **How to use** on the dashboard, for a beginner-friendly walkthrough written for people who have never used NeRF or 3D-reconstruction software:
-
-- what NeuralCanvas and a NeRF are, and how multi-view reconstruction works;
-- how to photograph an object (with do/avoid lists) and what the upload limits are;
-- creating or continuing a job, the seven pipeline stages, monitoring progress and logs;
-- what each hardware and training statistic means, including *Not recorded* and *Not evaluated*;
-- inspecting the model in the viewer, how cleanup works, and exporting GLB/OBJ/PLY;
-- troubleshooting common errors (disconnected backend, COLMAP missing, too few registered images, Python mismatch, CUDA out of memory, missing parts, fragments) and tips for better results.
-
-The guide's screenshots are real captures of the application in both themes (`frontend/public/guide/`).
+Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginner-friendly walkthrough: how NeRF reconstruction works, how to photograph an object, the seven stages, reading the statistics, exporting, and troubleshooting (disconnected backend, COLMAP missing, too few registered images, Python mismatch, CUDA out of memory, missing parts, fragments). Its screenshots are real captures (`frontend/public/guide/`).
 
 ## Export formats
 
 | Format | Original (Stage 5) | Cleaned (Stage 6) | Notes |
 |---|---|---|---|
-| **GLB** | ✓ | ✓ | Binary glTF with vertex colours (`COLOR_0`). The viewer uses this format. |
-| **OBJ** | ✓ | ✓ | Vertex colours written as extra values on `v` lines (widely read, but non-standard) |
+| **GLB** | ✓ | ✓ | Binary glTF with vertex colours (`COLOR_0`); used by the viewer |
+| **OBJ** | ✓ | ✓ | Vertex colours as extra values on `v` lines (non-standard but widely read) |
 | **PLY** | ✓ | ✓ | Vertex colours |
 
-Meshes carry vertex colours, not UV textures. FBX, USDZ and STL are shown in the UI but are not implemented.
+Meshes carry vertex colours, not UV textures.
 
 ## API overview
 
-All routes are listed with request and response schemas at `/docs`.
+**Local API** (`app.main`; full schemas at `/docs`):
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health`, `/version` | Liveness and version |
-| GET | `/api/system/engines` | Workspace and Instant-NGP installation status |
-| GET | `/api/hardware` | GPU, driver, CUDA, RAM/VRAM and temperature telemetry |
-| GET | `/api/dashboard/summary` | Job counts, median training time, storage, per-engine medians (with sample sizes) |
-| POST / GET | `/api/jobs` | Create a job / list jobs |
-| GET | `/api/jobs/{id}` | Job record with derived status, progress, stages, timings and training metrics |
+| GET | `/api/system/engines`, `/api/system/config` | Engine status; read-only pipeline parameters |
+| GET | `/api/hardware` | GPU, RAM/VRAM and temperature telemetry |
+| GET | `/api/dashboard/summary` | Job counts, medians with sample sizes, storage |
+| POST / GET | `/api/jobs` | Create / list jobs |
+| GET / DELETE | `/api/jobs/{id}` | Job record / delete a job (409 while running) |
+| POST | `/api/jobs/bulk-delete` | Delete several jobs, with a result per job |
 | POST | `/api/jobs/{id}/upload` | Upload images (multipart `files`) |
-| GET | `/api/jobs/{id}/preview/{filename}`, `/images/{original\|masked}/{filename}` | Thumbnails and source images |
-| GET | `/api/jobs/{id}/pipeline` | Stage states and execution status |
-| GET | `/api/jobs/{id}/logs?after=&limit=&tail=` | Incremental pipeline logs |
-| POST | `/api/jobs/{id}/pipeline/start` | Run all remaining stages. **Blocks until the run stops.** |
-| POST | `/api/jobs/{id}/pipeline/stages/{n}/run` | Run or retry one stage |
-| POST | `/api/jobs/{id}/pipeline/stages/{n}/reset` | Reset stage *n* and later stages to waiting (no files are deleted) |
+| GET | `/api/jobs/{id}/preview/{file}`, `/images/{original\|masked}/{file}` | Thumbnails and source images |
+| GET | `/api/jobs/{id}/pipeline`, `/logs?after=&limit=&tail=` | Stage state; incremental logs |
+| POST | `/api/jobs/{id}/pipeline/start` | Run all remaining stages (blocks until the run stops) |
+| POST | `/api/jobs/{id}/pipeline/stages/{n}/run`, `/reset` | Run or retry one stage; reset from a stage |
 | POST | `/api/jobs/{id}/pipeline/{pause\|resume\|cancel\|recover}` | Execution control |
-| GET | `/api/jobs/{id}/mesh` | Stage 5 GLB |
-| GET | `/api/jobs/{id}/exports` | Verified export manifest |
-| GET | `/api/jobs/{id}/exports/{cleaned\|original}/{glb\|obj\|ply}` | Download a mesh |
+| GET | `/api/jobs/{id}/mesh`, `/exports`, `/exports/{variant}/{fmt}` | Mesh, verified manifest, downloads |
+
+**Cloud API** (`app.cloud.main`): the same owner routes with the same response shapes (downloads redirect to version-pinned B2 links; pause and single-stage runs return 409), plus `/api/cloud/jobs/{id}/uploads`, `/api/cloud/usage`, `/api/cloud/budget[/meter|/limit]`, `/api/cloud/capabilities`, `/api/transfer/upload` (single-use transfer tokens) and the worker routes under `/api/worker/v1/`.
 
 ## Project structure
 
 ```
-website/                      # this repository
+website/                       # this repository
 ├── backend/
 │   ├── app/
-│   │   ├── api/              # FastAPI routers (jobs, dashboard, system, hardware)
-│   │   ├── core/             # settings, logging, workspace path resolution
-│   │   ├── engines/          # adapters: background_removal, camera_estimation (COLMAP),
-│   │   │                     #   instant_ngp, reconstruction, mesh_generation, mesh_cleanup
-│   │   ├── jobs/             # job repository, pipeline.json persistence, lifecycle, logs
-│   │   ├── models/           # Job domain model
-│   │   ├── pipeline/         # pipeline manager, stage registry, stages/
-│   │   ├── schemas/          # Pydantic request/response models
-│   │   └── services/         # upload, export, dashboard statistics, hardware, GPU sampling
-│   ├── tests/                # pytest suite
-│   ├── .env.example
-│   ├── pyproject.toml
-│   └── requirements.txt
+│   │   ├── api/               # local FastAPI routers
+│   │   ├── cloud/             # cloud mode (never imported by local mode)
+│   │   │   ├── main.py, api.py, views.py        # cloud API
+│   │   │   ├── db.py, storage.py, writer.py, transfer.py, reconciler.py, tokens.py
+│   │   │   ├── migrations/    # 0001_initial, 0002_app_role_grants, bootstrap_roles.sql
+│   │   │   ├── migrate.py, bootstrap.py, admin.py, probe_b2.py   # operator tools
+│   │   │   └── worker/        # GPU worker: isolation, in-process bridge, runner
+│   │   ├── core/ engines/ jobs/ models/ pipeline/ schemas/ services/   # local pipeline
+│   ├── tests/                 # pytest (tests/cloud uses pgserver and fakes)
+│   ├── requirements.txt, requirements-cloud.txt, requirements-test.txt, .python-version
 ├── frontend/
-│   ├── src/
-│   │   ├── components/       # shell (sidebar, top bar, terminal), pipeline, viewer, ui-pro
-│   │   ├── hooks/            # backend health, job sync, pipeline polling, theme
-│   │   ├── lib/              # pure helpers (dashboard stats, mesh selection, uploads, theme)
-│   │   ├── routes/           # file-based pages: dashboard, jobs, history, compare, viewer,
-│   │   │                     #   settings, guide
-│   │   ├── services/         # typed API clients
-│   │   ├── store/            # Zustand app state
-│   │   └── styles.css        # design tokens for both themes
-│   ├── public/guide/         # screenshots used by the /guide page
-│   ├── tests/                # node:test unit tests
-│   └── package.json
-├── docs/screenshots/
+│   ├── src/ (components/, hooks/, lib/, routes/, services/, store/, server.ts)
+│   ├── tests/                 # node:test unit tests
+│   └── vercel.json
+├── .github/workflows/         # ci.yml, deploy.yml, migrate.yml
+├── docs/CLOUD_DEPLOYMENT.md   # step-by-step cloud setup
+├── render.yaml                # Render Blueprint
 ├── LICENSE
 └── README.md
 ```
@@ -340,54 +351,54 @@ website/                      # this repository
 ## Testing
 
 ```bash
-# Backend
-cd website/backend && .venv/bin/python -m pytest
+# Backend: local pipeline, cloud API, ledger, migrations and privileges, worker
+cd website/backend && .venv/bin/python -m pytest -q
 
 # Frontend
 cd website/frontend
 npm test              # unit tests (node --test)
 npx tsc --noEmit      # type check
 npm run lint          # ESLint + Prettier
+npm run build         # local-mode production build
+NITRO_PRESET=vercel VITE_CLOUD_MODE=1 VITE_TRANSFER_URL=https://example.invalid npx vite build   # Vercel output
 ```
 
-The tests use temporary job folders and never touch your `jobs/` directory.
+Tests use temporary folders and databases; they never touch `jobs/`, Neon, B2, Render or Vercel. Cloud database tests start a PostgreSQL server bundled in the virtualenv (`pgserver`, from `requirements-test.txt`), so no system PostgreSQL is needed.
+
+## CI/CD
+
+- **`ci.yml`** — on every push and pull request: backend tests (Python 3.10), and frontend lint, typecheck, tests and both production builds.
+- **`deploy.yml`** — after CI succeeds on `main` (or manually): triggers the Render deploy hook, then builds and deploys the frontend to Vercel with the Vercel CLI. Both jobs use the `production` environment so each deployment can require approval. Vercel's own Git deployments are disabled (`frontend/vercel.json`).
+- **`migrate.yml`** — manual only (`plan` / `apply`) in the `neon-migrations` environment. Migrations follow expand-and-contract: expand migrations are applied before the code that needs them; contract migrations are refused until no older API instance is running and the new code has run for 7 days. The cloud API refuses to start against an incompatible schema.
+
+These workflows have not yet run on GitHub.
+
+## Deployment status
+
+**Not deployed.** No Vercel, Render, Neon or B2 resource is serving this application, and live behaviour of those services has not been verified (B2 caps and versioning details, Render's bandwidth meter and limits, Neon pooling, Vercel Authentication). The ordered setup — Neon, B2, Render, Vercel, GitHub, worker, first job — is in **[docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md)**. `python -m app.cloud.probe_b2` checks the B2 behaviour the design relies on before the first job.
 
 ## Limitations
 
-- **Single machine, single user.** There is no authentication and CORS allows any origin. The documented command binds to `127.0.0.1`; starting `uvicorn` with `--host 0.0.0.0` exposes the API to your network.
-- **No job queue or cross-job GPU lock.** Runs execute inside the HTTP request that starts them. Starting reconstructions for two jobs at once can exhaust a small GPU.
-- **Pause and Cancel** exist in the API but are not yet wired up in the dashboard.
-- **No quality metrics in production.** PSNR is not evaluated, so the dashboard's *Median PSNR* reads *Not evaluated*. Throughput is reported in steps/s because Instant-NGP's CLI does not log rays/s. Jobs trained before VRAM and stage-time recording existed show *Not recorded* for peak VRAM and pipeline time.
-- **Mesh quality depends on the capture.**
-  - Regions no camera saw (for example, the underside of an object resting on a surface) are inferred from silhouettes.
-  - Background removal can clip thin parts.
-  - Raw meshes can contain small fragments and internal cavities. Stage 6 removes the smallest pieces, but does not fill cavities.
-- **Vertex colours only.** There are no UV textures or PBR materials.
-- **Not yet implemented (shown disabled, with the reason on hover):** the Compare page, top-bar search, *Import Preset*, job deletion, CSV/report export, viewport snapshots, FBX/USDZ/STL export, and most Settings rows (reconstruction, mesh and export parameters are configured in `backend/.env`; only *Backend URL* and *Theme* apply from the UI, and settings are not saved between page loads).
-- **Linux only so far**, and hardware telemetry needs `nvidia-smi`.
+- **Local mode is single-user** with no authentication and permissive CORS; keep the backend bound to `127.0.0.1`.
+- **No cross-job GPU lock in local mode.** Runs execute inside the HTTP request that starts them; two simultaneous reconstructions can exhaust a small GPU. The cloud worker waits while the local backend reports a running job (best effort).
+- **Browser folder access** uses native pickers only (a page cannot browse arbitrary paths). The `webkitdirectory` fallback cannot report empty sub-folders; drag and drop and the File System Access picker can.
+- **Quality metrics.** PSNR is not evaluated; throughput is in steps/s. Older jobs show *Not recorded* for values that were not captured.
+- **Mesh quality depends on the capture**: unseen regions are inferred, background removal can clip thin parts, and Stage 6 removes small fragments but does not fill cavities. Vertex colours only, no UV textures.
+- **Cloud mode specifics**: the cloud worker must be started manually and jobs wait until it runs; Render's free instance sleeps after 15 idle minutes (about a minute to wake); the 6 GiB quota is logical, not provider-enforced; download bandwidth through a leaked link cannot be capped by the app; the Render bandwidth meter is entered manually.
+- **Linux only so far**; hardware telemetry needs `nvidia-smi`.
 
-## Roadmap
+## Not yet implemented
 
-Planned work. None of it is available yet.
-
-- A **Text-to-3D** mode as a separate engine adapter (see below).
-- A job queue, a GPU lock shared between jobs, and Pause/Cancel controls in the UI.
+- Production deployment and live verification of the cloud services (see above).
+- Text-to-3D (shown in the engine picker as *Work in progress* and cannot be selected).
+- The Compare page (labelled work in progress).
+- Viewer-side caching of downloaded models, resuming an interrupted cloud run after a worker restart (the job is requeued instead), and masked images in cloud mode.
 - Optional quality evaluation (held-out-view PSNR).
-- An engine comparison view.
+- Multi-user accounts or anonymous per-device workspaces; cloud mode is a single private owner deployment.
 
 ## Text-to-3D (future direction)
 
-Instant-NGP needs many photographs of a real object. A planned second workflow would let a user type a description and generate a 3D model without photos. **Nothing of this is implemented, installed or exposed in the UI.** The requirement is that it runs locally and free of charge: no paid APIs, credits or mandatory API keys.
-
-Research so far (to be verified before any installation; nothing has been measured on the target GPU):
-
-| Candidate | Text → 3D directly? | Notes |
-|---|---|---|
-| **Shap-E** (OpenAI) | Yes | Code and weights reported as MIT (verify the exact weights and dependencies). Small model; *may* fit the 4 GB RTX 2050, **not yet measured**. Output is low-detail. Leading candidate. |
-| **TripoSR** (Stability AI / Tripo) | No, image → 3D | MIT. Would need a text-to-image step first; around 6 GB VRAM by default, so 4 GB is unproven. |
-| TRELLIS (Microsoft), Hunyuan3D (Tencent), Cube 3D (Roblox) | Varies | Reported to need roughly 16 GB+ of GPU memory for full quality; Hunyuan3D's licence also excludes some regions. Unlikely to fit the current hardware. |
-
-The backend is ready to host a second engine without touching the photo pipeline: every engine sits behind an adapter interface in `backend/app/engines/<kind>/`, jobs carry a `job_type` field (currently always `image_to_3d`), and the dashboard statistics are grouped per engine.
+Instant-NGP needs many photographs of a real object. A planned second workflow would generate a 3D model from a text description, running locally without paid APIs. **Nothing of this is implemented or installed**; the engine picker only shows it as work in progress. Candidates under consideration (unmeasured on the target GPU): Shap-E (text→3D, MIT, small; leading candidate), TripoSR (image→3D, needs a text-to-image step), and larger models (TRELLIS, Hunyuan3D, Cube 3D) that likely need 16 GB+ of VRAM. The backend can host a second engine without touching the photo pipeline: engines sit behind adapters, jobs carry a `job_type`, and statistics are grouped per engine.
 
 ## Screenshots
 
@@ -415,15 +426,13 @@ All screenshots are real captures of a running instance (no mockups).
 |---|---|
 | ![History of completed jobs](docs/screenshots/history-light.png) | ![Mobile layout](docs/screenshots/mobile-dark.png) ![Guide on mobile](docs/screenshots/guide-mobile-light.png) |
 
-The viewer screenshot shows the mesh exactly as the current production pipeline produces it, small fragments included.
+Screenshots predate the latest dataset-selection and cloud-mode changes; the layout is otherwise current.
 
 ## Credits and licences
 
-NeuralCanvas is designed and built by **Parth Dhunde**.
+NeuralCanvas is designed and built by **Parth Dhunde**. Contact: support.nerf@gmail.com.
 
-The NeuralCanvas source code in this repository is released under the [MIT License](LICENSE).
-
-**The MIT licence covers only this repository's code.** NeuralCanvas runs third-party software and models that keep their own licences. In particular:
+The NeuralCanvas source code in this repository is released under the [MIT License](LICENSE). **The MIT licence covers only this repository's code.** NeuralCanvas runs third-party software and models that keep their own licences:
 
 | Project | Role | Licence |
 |---|---|---|
@@ -433,6 +442,7 @@ The NeuralCanvas source code in this repository is released under the [MIT Licen
 | [U²-Net](https://github.com/xuebinqin/U-2-Net), X. Qin et al. | Model downloaded by rembg | Apache-2.0 |
 | [trimesh](https://github.com/mikedh/trimesh), [fast-simplification](https://github.com/pyvista/fast-simplification), [pygltflib](https://gitlab.com/dodgyville/pygltflib) | Mesh processing and export | MIT |
 | [FastAPI](https://fastapi.tiangolo.com/), [Pydantic](https://docs.pydantic.dev/), [Uvicorn](https://www.uvicorn.org/) | Backend | MIT / MIT / BSD-3-Clause |
+| [psycopg](https://www.psycopg.org/), [boto3](https://github.com/boto/boto3) | Cloud API (database, object storage) | LGPL-3.0 / Apache-2.0 |
 | [React](https://react.dev/), [TanStack](https://tanstack.com/), [Three.js](https://threejs.org/), [react-three-fiber / drei](https://github.com/pmndrs), [Tailwind CSS](https://tailwindcss.com/), [Zustand](https://github.com/pmndrs/zustand), [Lucide](https://lucide.dev/) | Frontend | MIT (Lucide: ISC) |
 
 Because Instant-NGP is licensed for non-commercial use, **any use of the full NeuralCanvas pipeline is subject to NVIDIA's licence terms.** Check each dependency's licence before any commercial use.
