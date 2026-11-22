@@ -1,4 +1,7 @@
-import { Info, PlugZap } from "lucide-react";
+import { Gauge, Info, PlugZap } from "lucide-react";
+import { useCloudUsage } from "@/hooks/useCloudUsage";
+import { cloudBudgetBanner } from "@/lib/cloudUsage";
+import { CLOUD_MODE, CLOUD_NOTICE } from "@/lib/cloudMode";
 import { OWNER_CONTACT_EMAIL } from "@/lib/constants";
 import { useAppStore } from "@/store/useAppStore";
 import { cn } from "@/lib/utils";
@@ -17,7 +20,9 @@ export function LocalBackendNotice({ className }: { className?: string }) {
       )}
     >
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={1.7} aria-hidden />
-      <p className="text-[12px] leading-relaxed text-muted-foreground">{LOCAL_BACKEND_NOTICE}</p>
+      <p className="text-[12px] leading-relaxed text-muted-foreground">
+        {CLOUD_MODE ? CLOUD_NOTICE : LOCAL_BACKEND_NOTICE}
+      </p>
     </aside>
   );
 }
@@ -34,11 +39,18 @@ export function BackendOfflineBanner() {
     >
       <PlugZap className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.7} aria-hidden />
       <div className="min-w-0 space-y-1 text-[12px] leading-relaxed">
-        <p className="text-ivory">
-          NeuralCanvas&apos;s local backend is currently offline. Reconstruction services are
-          unavailable because the backend runs on the project owner&apos;s laptop and is not
-          currently connected.
-        </p>
+        {CLOUD_MODE ? (
+          <p className="text-ivory">
+            The NeuralCanvas cloud API is not responding. It may be waking up (this takes about a
+            minute after a quiet period) or temporarily unavailable.
+          </p>
+        ) : (
+          <p className="text-ivory">
+            NeuralCanvas&apos;s local backend is currently offline. Reconstruction services are
+            unavailable because the backend runs on the project owner&apos;s laptop and is not
+            currently connected.
+          </p>
+        )}
         <p className="text-muted-foreground">
           If you need the backend enabled for your work, you can contact the project owner at{" "}
           <a
@@ -51,6 +63,23 @@ export function BackendOfflineBanner() {
           automatically.
         </p>
       </div>
+    </div>
+  );
+}
+
+/** Cloud mode only: shown while the transfer budget or storage quota blocks new work. */
+export function CloudUsageBanner() {
+  const { usage } = useCloudUsage();
+  const message = CLOUD_MODE ? cloudBudgetBanner(usage) : null;
+  if (!message) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="hairline-b flex shrink-0 items-start gap-3 border-warning/40 bg-warning/8 px-4 py-2.5 sm:px-6"
+    >
+      <Gauge className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.7} aria-hidden />
+      <p className="text-[12px] leading-relaxed text-ivory">{message}</p>
     </div>
   );
 }

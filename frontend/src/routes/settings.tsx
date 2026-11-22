@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import { PageHeader, Panel, ButtonPro } from "@/components/ui-pro/Panel";
 import { HardwarePanel } from "@/components/ui-pro/HardwarePanel";
 import { WipBadge } from "@/components/ui-pro/WipBadge";
+import { useCloudUsage } from "@/hooks/useCloudUsage";
 import { useHardwareTelemetry } from "@/hooks/useHardwareTelemetry";
+import { CLOUD_MODE } from "@/lib/cloudMode";
+import { formatGiB } from "@/lib/cloudUsage";
 import { APP_DESCRIPTION, APP_NAME, DEFAULT_BACKEND_URL, SUPPORTED_ENGINES } from "@/lib/constants";
 import { ENGINE_OPTIONS, isSubmittableEngine } from "@/lib/engines";
 import { normalizeBackendUrl } from "@/lib/settingsStorage";
@@ -175,6 +178,65 @@ function SettingsPage() {
 }
 
 function ConnectionSection() {
+  if (CLOUD_MODE) return <CloudConnectionSection />;
+  return <LocalConnectionSection />;
+}
+
+/** Cloud mode: the connection is fixed (this site's server proxies to the cloud API). */
+function CloudConnectionSection() {
+  const status = useAppStore((s) => s.backendHealth.status);
+  const { usage, error } = useCloudUsage();
+  const statusLabel =
+    status === "connected" ? "Connected" : status === "connecting" ? "Checking" : "Disconnected";
+  return (
+    <>
+      <SettingRow
+        label="Cloud API"
+        hint="Requests go through this site's own server, which holds the access token. There is nothing to configure here."
+      >
+        <span className="text-[12px] text-ivory">Status: {statusLabel}</span>
+      </SettingRow>
+      <SettingRow
+        label="Cloud storage"
+        hint="Logical quota covering every stored file, upload attempt and unexplained object found by scans. Not a provider-enforced limit."
+      >
+        <span className="mono text-[12px] text-ivory">
+          {usage
+            ? `${formatGiB(usage.storage.logical_bytes)} of ${formatGiB(usage.storage.budget_bytes)}`
+            : (error ?? "Loading…")}
+        </span>
+      </SettingRow>
+      <SettingRow
+        label="Monthly transfer budget"
+        hint="The app's own estimate of Render outbound traffic. Render's dashboard meter is authoritative; the owner records it with python -m app.cloud.admin budget record-meter."
+      >
+        {usage ? (
+          <div className="space-y-1 text-[12px]">
+            <div className="mono text-ivory">
+              {formatGiB(usage.bandwidth.effective_used_bytes)} of{" "}
+              {formatGiB(usage.bandwidth.limit_bytes)} used
+              {usage.bandwidth.blocked ? " · uploads paused" : ""}
+            </div>
+            <div className="text-muted-foreground">
+              Render meter:{" "}
+              {usage.bandwidth.meter_bytes === null
+                ? "not recorded yet"
+                : `${formatGiB(usage.bandwidth.meter_bytes)} (recorded ${new Date(usage.bandwidth.meter_read_at ?? "").toLocaleDateString()})`}
+              {usage.bandwidth.meter_stale ? " · reading is more than 7 days old" : ""}
+            </div>
+            <div className="text-muted-foreground">
+              Resets {new Date(usage.bandwidth.resets_at).toUTCString()}
+            </div>
+          </div>
+        ) : (
+          <span className="text-[12px] text-muted-foreground">{error ?? "Loading…"}</span>
+        )}
+      </SettingRow>
+    </>
+  );
+}
+
+function LocalConnectionSection() {
   const backendUrl = useAppStore((s) => s.settings.backendUrl);
   const status = useAppStore((s) => s.backendHealth.status);
   const setSettings = useAppStore((s) => s.setSettings);

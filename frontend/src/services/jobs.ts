@@ -7,7 +7,9 @@ import {
   type UploadApiResponse,
 } from "@/lib/mapJob";
 import { validateUploadFiles } from "@/lib/uploadLimits";
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import { BACKEND_UNREACHABLE_MESSAGE, apiFetch, buildUrl, reportBackendUnreachable } from "./api";
+import { cloudUploadImages } from "./cloud";
 import type { EngineId, Job } from "@/types";
 
 export type JobImageSource = "original" | "masked";
@@ -72,6 +74,7 @@ export async function uploadImages(
   baseUrl?: string,
   onProgress?: (percent: number) => void,
 ): Promise<UploadApiResponse> {
+  if (CLOUD_MODE) return cloudUploadImages(jobId, files, baseUrl, onProgress);
   const form = new FormData();
   files.forEach((file) => form.append("files", file));
 

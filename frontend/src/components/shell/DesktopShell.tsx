@@ -3,7 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { Terminal } from "./Terminal";
-import { BackendOfflineBanner } from "./BackendNotices";
+import { BackendOfflineBanner, CloudUsageBanner } from "./BackendNotices";
 import { useBackendHealth } from "@/hooks/useBackendHealth";
 import { usePersistedSettings } from "@/hooks/usePersistedSettings";
 import { useJobsSync } from "@/hooks/useJobsSync";
@@ -56,6 +56,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         <Sidebar mobileOpen={navOpen} onClose={() => setNavOpen(false)} layout={sidebarLayout} />
         <div className="flex min-w-0 flex-1 flex-col">
           <BackendOfflineBanner />
+          <CloudUsageBanner />
           <main className={cn("relative min-h-0 flex-1 overflow-auto", "nc-ambient nc-noise")}>
             {children}
           </main>

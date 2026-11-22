@@ -1,3 +1,4 @@
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import type { EngineId } from "@/types";
 
 export const APP_NAME = "NeuralCanvas";
@@ -9,7 +10,10 @@ export const APP_DESCRIPTION =
 export const SUPPORTED_ENGINES: EngineId[] = ["Instant-NGP"];
 
 // `import.meta.env` is undefined outside Vite (unit tests), hence the optional chain.
-export const DEFAULT_BACKEND_URL = import.meta.env?.VITE_BACKEND_URL ?? "http://localhost:8000";
+// In cloud mode requests go to this site's own server, which proxies them to the cloud API.
+export const DEFAULT_BACKEND_URL = CLOUD_MODE
+  ? ""
+  : (import.meta.env?.VITE_BACKEND_URL ?? "http://localhost:8000");
 
 export const PIPELINE_STEP_NAMES = [
   "Upload",

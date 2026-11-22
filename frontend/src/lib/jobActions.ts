@@ -1,3 +1,4 @@
+import { CLOUD_MODE, CLOUD_UNSUPPORTED_MESSAGE } from "@/lib/cloudMode";
 import { toast } from "sonner";
 import { engineOption, isSubmittableEngine } from "@/lib/engines";
 import { mapExecutionFromApi, mapPipelineFromApi } from "@/lib/mapPipeline";
@@ -159,6 +160,10 @@ async function applyControlResponse(
 export async function pauseCurrentPipeline(): Promise<boolean> {
   const { currentJob, settings } = useAppStore.getState();
   if (!currentJob || !requireBackend("pause the pipeline")) return false;
+  if (CLOUD_MODE) {
+    toast.info("Pause is not available", { description: CLOUD_UNSUPPORTED_MESSAGE });
+    return false;
+  }
   try {
     const response = await pausePipeline(currentJob.id, settings.backendUrl);
     await applyControlResponse(currentJob.id, response);

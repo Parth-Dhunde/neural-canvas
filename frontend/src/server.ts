@@ -1,5 +1,6 @@
 import "./lib/error-capture";
 
+import { proxyEnvFrom, proxyToCloud, shouldProxy } from "./lib/cloudProxy";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
@@ -8,6 +9,13 @@ type ServerEntry = {
 };
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
+
+// Cloud mode (server environment only): /api, /health and /version go to the cloud API with
+// the owner token added here. The token is never sent to, or readable by, the browser.
+const serverEnv =
+  (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+const cloudModeServer = serverEnv.CLOUD_MODE === "1";
+const cloudProxyEnv = proxyEnvFrom(serverEnv);
 
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
@@ -46,6 +54,15 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    if (cloudModeServer && shouldProxy(new URL(request.url).pathname)) {
+      if (!cloudProxyEnv) {
+        return new Response(JSON.stringify({ detail: "The cloud API proxy is not configured." }), {
+          status: 503,
+          headers: { "content-type": "application/json", "cache-control": "no-store" },
+        });
+      }
+      return proxyToCloud(request, cloudProxyEnv);
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

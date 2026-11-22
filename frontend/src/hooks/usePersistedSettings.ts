@@ -4,6 +4,7 @@ import {
   parseStoredSettings,
   serializeSettings,
 } from "@/lib/settingsStorage";
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import { DEFAULT_SETTINGS, useAppStore } from "@/store/useAppStore";
 
 /**
@@ -19,6 +20,7 @@ export function usePersistedSettings() {
       // Storage blocked (private mode): fall back to defaults for this session.
     }
     const loaded = parseStoredSettings(raw, DEFAULT_SETTINGS);
+    if (CLOUD_MODE) loaded.backendUrl = DEFAULT_SETTINGS.backendUrl;
     const state = useAppStore.getState();
     state.setSettings(loaded);
     state.setSelectedEngine(loaded.defaultEngine);

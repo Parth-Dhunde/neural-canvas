@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import { getHardware } from "@/services/hardware";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -11,7 +12,7 @@ export function useHardwareTelemetry(enabled: boolean) {
   const setHardware = useAppStore((s) => s.setHardware);
 
   useEffect(() => {
-    if (!enabled || backendStatus !== "connected") {
+    if (CLOUD_MODE || !enabled || backendStatus !== "connected") {
       return;
     }
 
