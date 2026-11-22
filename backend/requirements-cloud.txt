@@ -1,0 +1,10 @@
+# Cloud API on Render (app.cloud.main). No pipeline, engine or image-processing packages.
+fastapi==0.141.1
+starlette==1.6.0
+uvicorn==0.52.4
+pydantic==2.13.5
+pydantic-settings==2.15.0
+psycopg[binary]==3.3.9
+psycopg-pool==3.3.3
+boto3==1.44.9
+botocore==1.44.9
