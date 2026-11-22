@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-cloud.txt
+            backend/requirements-test.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-test.txt
+      - name: Run tests (local mode, cloud API, ledger, migrations, worker)
+        # Cloud database tests use pgserver (PostgreSQL inside the virtualenv) and fakes for
+        # B2; nothing here connects to Neon, B2, Render or Vercel.
+        run: python -m pytest -q
+
+  frontend:
+    name: Frontend lint, typecheck, tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Production build (local mode)
+        run: npm run build
+      - name: Production build (cloud mode, Vercel output)
+        env:
+          NITRO_PRESET: vercel
+          VITE_CLOUD_MODE: "1"
+          VITE_TRANSFER_URL: https://ci-placeholder.invalid
+        run: npx vite build

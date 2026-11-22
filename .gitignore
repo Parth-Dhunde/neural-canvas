@@ -67,3 +67,8 @@ Thumbs.db
 
 # Internal working notes (kept locally, never published)
 docs/PROJECT_AUDIT.md
+
+# Deployment build output (Vercel Build Output API, Nitro)
+.vercel/
+frontend/.vercel/
+frontend/.nitro/

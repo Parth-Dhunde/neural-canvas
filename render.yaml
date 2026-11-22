@@ -1,0 +1,38 @@
+# Render Blueprint for the NeuralCanvas cloud API (free web service).
+# Secrets use `sync: false`: Render asks for them when the Blueprint is first applied; they are
+# never stored in this file. Deploys are triggered by .github/workflows/deploy.yml after CI.
+services:
+  - type: web
+    name: neuralcanvas-api
+    runtime: python
+    plan: free
+    # Pick the region closest to your Neon project (oregon, ohio, virginia, frankfurt, singapore).
+    region: oregon
+    rootDir: backend
+    buildCommand: pip install -r requirements-cloud.txt
+    startCommand: uvicorn app.cloud.main:app --host 0.0.0.0 --port $PORT --no-server-header
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: CLOUD_MODE
+        value: "1"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        sync: false
+      - key: B2_ENDPOINT
+        sync: false
+      - key: B2_REGION
+        sync: false
+      - key: B2_BUCKET
+        sync: false
+      - key: B2_KEY_ID
+        sync: false
+      - key: B2_APPLICATION_KEY
+        sync: false
+      - key: OWNER_TOKEN_SHA256
+        sync: false
+      - key: WORKER_TOKEN_SHA256
+        sync: false
+      - key: TRANSFER_ALLOWED_ORIGIN
+        sync: false
