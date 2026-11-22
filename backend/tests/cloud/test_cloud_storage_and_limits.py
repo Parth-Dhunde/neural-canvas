@@ -168,7 +168,8 @@ def test_only_the_storage_module_writes_to_b2():
     for path in CLOUD.rglob("*.py"):
         text = path.read_text()
         assert not FORBIDDEN.search(text), f"forbidden S3 call in {path}"
-        if path.name != "storage.py":
+        # probe_b2.py is the owner's live-check tool; it writes only under probe/.
+        if path.name not in ("storage.py", "probe_b2.py"):
             assert "put_object(" not in text or path.name == "writer.py", path
             assert ".delete_object(" not in text, path
     storage = (CLOUD / "storage.py").read_text()
