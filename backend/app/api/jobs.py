@@ -19,6 +19,7 @@ from app.jobs.structure import (
     uploaded_images_path,
 )
 from app.models.job import Job
+from app.pipeline.photo_requirements import TooFewPhotosError
 from app.pipeline.pipeline_manager import (
     PipelineBusyError,
     PipelineManager,
@@ -319,6 +320,8 @@ async def start_job_pipeline(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except PipelineBusyError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except TooFewPhotosError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return _start_response(job_id, result)
 
@@ -342,6 +345,8 @@ async def run_job_pipeline_stage(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except PipelineBusyError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except TooFewPhotosError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return _start_response(job_id, result)
@@ -400,12 +405,18 @@ async def resume_job_pipeline(
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Job not found: {job_id}")
 
+    try:
+        pipeline_manager.check_photos(job_id)
+    except TooFewPhotosError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     pipeline_manager.resume(job_id)
     try:
         result = await pipeline_manager.run_pipeline(job_id)
     except PipelineNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except PipelineBusyError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except TooFewPhotosError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return _start_response(job_id, result)
@@ -460,6 +471,8 @@ async def run_background_removal(
     except PipelineNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except PipelineBusyError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except TooFewPhotosError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     stage_data = result.last_result.data if result.last_result else {}

@@ -76,7 +76,7 @@ def _managers(tmp_path: Path, slow_stage: int = 3):
         )
 
     repository.create_folder_structure(JOB_ID)
-    repository.save(Job(id=JOB_ID, name=JOB_ID, engine="Instant-NGP"))
+    repository.save(Job(id=JOB_ID, name=JOB_ID, engine="Instant-NGP", image_count=6))
     build().initialize(JOB_ID)
     state.mark_upload_complete(JOB_ID)
     return build, state, stages[slow_stage - 1]

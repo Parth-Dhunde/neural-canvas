@@ -60,7 +60,7 @@ def env(tmp_path: Path):
 
     for job_id in (JOB_ID, OTHER_JOB_ID):
         repository.create_folder_structure(job_id)
-        repository.save(Job(id=job_id, name=job_id, engine="Instant-NGP", image_count=2))
+        repository.save(Job(id=job_id, name=job_id, engine="Instant-NGP", image_count=6))
         state.save(
             job_id,
             {

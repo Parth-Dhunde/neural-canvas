@@ -6,6 +6,7 @@ import aiofiles
 from fastapi import UploadFile
 from PIL import Image
 
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.jobs.repository import JobRepository
 from app.jobs.structure import (
@@ -23,7 +24,6 @@ logger = get_logger(__name__)
 THUMBNAIL_SIZE = (256, 256)
 PREVIEW_SUFFIX = "_preview.jpg"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
-MAX_UPLOAD_FILES = 100
 MAX_IMAGE_PIXELS = 40_000_000
 
 
@@ -46,10 +46,12 @@ class UploadService:
         """Validate, store, and register uploaded images for a job."""
         if not files:
             raise UploadError("No files provided")
-        if len(files) > MAX_UPLOAD_FILES:
+        # A per-request limit only: a job may hold any number of photos, sent in batches.
+        per_request = get_settings().max_upload_files_per_request
+        if len(files) > per_request:
             raise UploadError(
-                f"Too many files in one upload (max {MAX_UPLOAD_FILES}). "
-                "Upload in smaller batches."
+                f"Too many files in one request (max {per_request}); send them in smaller batches. "
+                "There is no limit on the number of photos per job."
             )
 
         job = self._repository.get(job_id)

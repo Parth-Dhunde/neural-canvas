@@ -25,6 +25,10 @@ async def get_pipeline_config() -> dict[str, object]:
     s = get_settings()
     return {
         "source": "backend environment (backend/.env)",
+        "photos": {
+            "min_per_job": s.min_reconstruction_photos,
+            "max_files_per_request": s.max_upload_files_per_request,
+        },
         "camera_estimation": {
             "camera_model": s.colmap_camera_model,
             "use_gpu": s.colmap_use_gpu,

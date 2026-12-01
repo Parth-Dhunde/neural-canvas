@@ -13,6 +13,7 @@ from app.jobs.lifecycle import derive_lifecycle
 from app.jobs.repository import JobRepository
 from app.models.job import Job, utc_now_iso
 from app.pipeline.constants import BACKGROUND_REMOVAL_STAGE_ID
+from app.pipeline.photo_requirements import CAMERA_ESTIMATION_STAGE_ID, check_photo_count
 from app.pipeline.pipeline_state import PipelineState
 from app.pipeline.runnable import stage_is_runnable
 from app.pipeline.stage import PipelineStage, StageResult
@@ -167,9 +168,21 @@ class PipelineManager:
         self._state.mark_upload_complete(job_id, completed_at=completed_at)
         self.log(job_id, "Upload saved and stage marked complete.")
 
+    def check_photos(self, job_id: str, stage_id: int | None = None) -> None:
+        """Raise TooFewPhotosError if a run (or ``stage_id``) needs more photos than the job has.
+
+        Only stages that use the photo set are gated, and only until camera estimation has
+        completed, so later stages of existing jobs can always run again.
+        """
+        job = self._require_job(job_id)
+        if stage_id is not None and stage_id < BACKGROUND_REMOVAL_STAGE_ID:
+            return
+        check_photo_count(job.image_count, self._is_stage_complete(job_id, CAMERA_ESTIMATION_STAGE_ID))
+
     async def run_next_stage(self, job_id: str) -> PipelineRunResult:
         """Execute the next incomplete stage for a job."""
         job = self._require_job(job_id)
+        self.check_photos(job_id)
         self._mark_run_start(job_id)
         next_stage = self._next_runnable_stage(job_id)
         if next_stage is None:
@@ -186,6 +199,7 @@ class PipelineManager:
         stage = self._registry.get(stage_id)
         if stage is None:
             raise ValueError(f"Unknown stage id: {stage_id}")
+        self.check_photos(job_id, stage_id)
 
         self._mark_run_start(job_id)
         document = self._state.load(job_id)
@@ -202,6 +216,7 @@ class PipelineManager:
     async def run_pipeline(self, job_id: str) -> PipelineRunResult:
         """Run implemented stages sequentially until completion or a blocker."""
         job = self._require_job(job_id)
+        self.check_photos(job_id)
         result = PipelineRunResult(job_id=job_id)
 
         async with self._acquire_job_lock(job_id):

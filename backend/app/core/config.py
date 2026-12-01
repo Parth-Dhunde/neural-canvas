@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     # Only read for experiment records (outputs/experiments/*/*/metrics.json) on the dashboard.
     outputs_root: Path = Field(default=Path("outputs"), alias="OUTPUTS_ROOT")
 
+    # A reconstruction may not start camera estimation with fewer photos than this.
+    min_reconstruction_photos: int = Field(default=6, ge=1, le=1000, alias="MIN_RECONSTRUCTION_PHOTOS")
+    # Files accepted in one upload request (request-size protection; a job's photo count is not
+    # capped: the frontend sends large selections in batches).
+    max_upload_files_per_request: int = Field(
+        default=100, ge=1, le=1000, alias="MAX_UPLOAD_FILES_PER_REQUEST"
+    )
+
     colmap_binary: str = Field(default="colmap", alias="COLMAP_BINARY")
     colmap_use_gpu: bool = Field(default=False, alias="COLMAP_USE_GPU")
     colmap_camera_model: str = Field(default="OPENCV", alias="COLMAP_CAMERA_MODEL")

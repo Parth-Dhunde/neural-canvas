@@ -253,7 +253,7 @@ def _manager(tmp_path: Path, lines: list[str]) -> tuple[PipelineManager, JobRepo
     )
     for job_id in (JOB_A, JOB_B):
         repository.create_folder_structure(job_id)
-        repository.save(Job(id=job_id, name=job_id, engine="Instant-NGP", image_count=1))
+        repository.save(Job(id=job_id, name=job_id, engine="Instant-NGP", image_count=6))
         manager.initialize(job_id)
     return manager, repository, store
 

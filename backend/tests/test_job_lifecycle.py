@@ -213,7 +213,7 @@ def _manager(workspace, *, fail_stage: int | None = None) -> PipelineManager:
 
 def test_completed_run_persists_status_and_survives_restart(workspace) -> None:
     settings, repository, _pipelines = workspace
-    _add_job(workspace, "job_000304", _document(*WAITING), image_count=3)
+    _add_job(workspace, "job_000304", _document(*WAITING), image_count=6)
 
     result = asyncio.run(_manager(workspace).run_pipeline("job_000304"))
     assert result.stopped_reason == "completed"
@@ -235,7 +235,7 @@ def test_completed_run_persists_status_and_survives_restart(workspace) -> None:
 
 def test_failed_run_persists_failed_not_completed(workspace) -> None:
     _settings, repository, _pipelines = workspace
-    _add_job(workspace, "job_000305", _document(*WAITING), image_count=3)
+    _add_job(workspace, "job_000305", _document(*WAITING), image_count=6)
 
     asyncio.run(_manager(workspace, fail_stage=3).run_pipeline("job_000305"))
 
