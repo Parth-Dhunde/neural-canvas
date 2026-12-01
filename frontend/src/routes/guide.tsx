@@ -86,7 +86,7 @@ function GuidePage() {
                     event.preventDefault();
                     scrollToSection(section.id);
                   }}
-                  className="flex items-center gap-2 rounded-sm border border-border px-2.5 py-1.5 text-[12px] whitespace-nowrap text-muted-foreground lg:whitespace-normal transition-colors hover:bg-surface-2 hover:text-ivory lg:border-transparent"
+                  className="flex items-center gap-2 rounded-sm border border-border px-2.5 py-1.5 text-[12px] whitespace-nowrap pointer-coarse:min-h-11 text-muted-foreground lg:whitespace-normal transition-colors hover:bg-surface-2 hover:text-ivory lg:border-transparent"
                 >
                   <span className="mono text-[10px] text-subtle">
                     {String(index + 1).padStart(2, "0")}

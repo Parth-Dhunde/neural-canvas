@@ -9,14 +9,17 @@ const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "Follow system theme", icon: Monitor },
 ];
 
-/** Compact Light / Dark / System switcher for the top bar. */
-export function ThemeSwitcher() {
+/** Compact Light / Dark / System switcher (top bar; navigation drawer on phones). */
+export function ThemeSwitcher({ className }: { className?: string }) {
   const { preference, ready, setPreference } = useTheme();
   return (
     <div
       role="radiogroup"
       aria-label="Theme"
-      className="flex items-center gap-0.5 rounded-sm border border-border bg-surface-2 p-0.5"
+      className={cn(
+        "flex items-center gap-0.5 rounded-sm border border-border bg-surface-2 p-0.5",
+        className,
+      )}
     >
       {OPTIONS.map(({ value, label, icon: Icon }) => (
         <button
@@ -27,7 +30,7 @@ export function ThemeSwitcher() {
           title={label}
           onClick={() => setPreference(value)}
           className={cn(
-            "grid h-6 w-6 place-items-center rounded-sm transition-colors",
+            "grid h-6 w-6 place-items-center rounded-sm transition-colors pointer-coarse:h-10 pointer-coarse:w-10",
             ready && preference === value
               ? "bg-surface text-selected shadow-sm ring-1 ring-selected/45"
               : "text-subtle hover:text-ivory",

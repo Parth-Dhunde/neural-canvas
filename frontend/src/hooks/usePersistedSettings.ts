@@ -24,7 +24,9 @@ export function usePersistedSettings() {
     const state = useAppStore.getState();
     state.setSettings(loaded);
     state.setSelectedEngine(loaded.defaultEngine);
-    state.setTerminal({ open: loaded.terminalOnLaunch });
+    // Phones start with the terminal collapsed (it would cover most of the page); one tap opens it.
+    const narrow = window.matchMedia?.("(max-width: 767px)").matches ?? false;
+    state.setTerminal({ open: loaded.terminalOnLaunch && !narrow });
 
     let last = serializeSettings(useAppStore.getState().settings);
     return useAppStore.subscribe((next) => {

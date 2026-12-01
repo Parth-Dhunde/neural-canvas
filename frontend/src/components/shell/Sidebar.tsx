@@ -16,6 +16,7 @@ import { APP_NAME } from "@/lib/constants";
 import { openExistingJob } from "@/lib/jobActions";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, sidebarWidthForKey } from "@/lib/sidebarLayout";
 import type { SidebarLayout } from "@/hooks/useSidebarLayout";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 import { useAppStore } from "@/store/useAppStore";
 import { cn } from "@/lib/utils";
 
@@ -102,7 +103,7 @@ export function Sidebar({
         ref={asideRef}
         aria-label="Main navigation"
         className={cn(
-          "hairline-r nc-sidebar z-40 flex w-[240px] shrink-0 flex-col overflow-hidden transition-transform duration-200",
+          "nc-safe-left hairline-r nc-sidebar z-40 flex w-[min(260px,85vw)] shrink-0 flex-col overflow-hidden transition-transform duration-200",
           "absolute inset-y-0 left-0 lg:relative lg:translate-x-0 lg:overflow-visible",
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
@@ -130,7 +131,7 @@ export function Sidebar({
                     aria-current={active ? "page" : undefined}
                     title={item.label}
                     className={cn(
-                      "group relative flex items-center gap-3 rounded-sm px-2.5 py-2 text-[13px] transition-colors lg:rail:justify-center lg:rail:px-0",
+                      "group relative flex items-center gap-3 rounded-sm px-2.5 py-2 text-[13px] transition-colors pointer-coarse:min-h-11 lg:rail:justify-center lg:rail:px-0",
                       active
                         ? "nc-nav-active"
                         : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
@@ -193,7 +194,11 @@ export function Sidebar({
           </div>
         </nav>
 
-        <div className="hairline-t space-y-2 p-3 lg:rail:px-2">
+        <div className="nc-safe-bottom hairline-t space-y-2 p-3 lg:rail:px-2">
+          <div className="flex items-center justify-between gap-2 sm:hidden">
+            <span className="label-caps">Theme</span>
+            <ThemeSwitcher />
+          </div>
           <div
             className="nc-tile nc-chrome flex items-center gap-2 rounded-sm border border-border p-2.5 lg:rail:justify-center lg:rail:p-2"
             title={`${hardware.gpu} · ${hardware.status}`}

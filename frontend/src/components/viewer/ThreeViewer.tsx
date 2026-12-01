@@ -124,7 +124,7 @@ export function ThreeViewer({
       ref={containerRef}
       className={cn("relative flex h-full w-full flex-col overflow-hidden bg-viewport", className)}
     >
-      <div className="hairline-b absolute inset-x-0 top-0 z-10 flex h-9 items-center gap-1.5 bg-background/70 px-2 backdrop-blur">
+      <div className="hairline-b absolute inset-x-0 top-0 z-10 flex h-9 items-center gap-1.5 overflow-x-auto bg-background/70 px-2 backdrop-blur pointer-coarse:h-12">
         <ViewerBtn
           icon={Box}
           active={viewer.wireframe}
@@ -149,7 +149,7 @@ export function ThreeViewer({
           onClick={() => void containerRef.current?.requestFullscreen?.().catch(() => {})}
         />
         <div className="flex-1" />
-        <div className="mono truncate text-[10px] uppercase tracking-widest text-subtle">
+        <div className="mono hidden truncate text-[10px] uppercase tracking-widest text-subtle sm:block">
           {label}
         </div>
         {variants.length > 1 && mesh && (
@@ -186,7 +186,7 @@ export function ThreeViewer({
           <a
             href={downloadUrl}
             download
-            className="flex h-6 items-center gap-1.5 rounded-sm border border-border px-2 text-[10px] uppercase tracking-widest text-muted-foreground hover:border-border-strong hover:text-ivory"
+            className="flex h-6 shrink-0 items-center gap-1.5 rounded-sm border border-border px-2 text-[10px] uppercase tracking-widest text-muted-foreground hover:border-border-strong hover:text-ivory pointer-coarse:h-10"
           >
             <Download className="h-3 w-3" strokeWidth={1.6} />
             Export
@@ -196,7 +196,7 @@ export function ThreeViewer({
         )}
       </div>
 
-      <div className="absolute left-3 top-12 z-10">
+      <div className="absolute left-3 top-12 z-10 pointer-coarse:top-14">
         <div className="label-caps">Perspective · 35 mm</div>
       </div>
 
@@ -212,6 +212,15 @@ export function ThreeViewer({
           </div>
         </div>
       )}
+
+      <div className="mono pointer-events-none absolute right-3 bottom-3 z-10 max-w-[60%] text-right text-[10px] text-subtle">
+        <span className="pointer-coarse:hidden">
+          Drag to rotate · scroll to zoom · right-drag to pan
+        </span>
+        <span className="hidden pointer-coarse:inline">
+          One finger to rotate · pinch to zoom · two fingers to pan
+        </span>
+      </div>
 
       <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-sm border border-border bg-background/70 px-2 py-1 backdrop-blur">
         <span className="mono text-[10px] text-destructive">X</span>
@@ -458,7 +467,7 @@ function ViewerBtn({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex h-6 items-center gap-1.5 rounded-sm border px-2 text-[10px] uppercase tracking-widest disabled:pointer-events-none disabled:opacity-45",
+        "flex h-6 shrink-0 items-center gap-1.5 rounded-sm border px-2 text-[10px] uppercase tracking-widest disabled:pointer-events-none disabled:opacity-45 pointer-coarse:h-10 pointer-coarse:px-2.5",
         active
           ? "border-selected/55 bg-selected/12 text-selected"
           : "border-border text-muted-foreground hover:border-border-strong hover:text-ivory",

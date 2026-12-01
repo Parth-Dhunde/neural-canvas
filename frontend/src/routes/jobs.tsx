@@ -42,6 +42,8 @@ import {
 import { useAppStore } from "@/store/useAppStore";
 import type { Job, JobStatus } from "@/types";
 import { cn } from "@/lib/utils";
+import { CLOUD_MODE } from "@/lib/cloudMode";
+import { connectivityNotice } from "@/lib/jobRecovery";
 
 export const Route = createFileRoute("/jobs")({
   component: JobsPage,
@@ -79,6 +81,10 @@ function JobsPage() {
   const dense = useAppStore((s) => s.settings.denseTables);
   const backendStatus = useAppStore((s) => s.backendHealth.status);
   const offlineReason = backendUnavailableReasonFor(backendStatus);
+  const worker = useAppStore((s) => s.worker);
+  /** Cloud mode: "Waiting for the workstation" and similar, next to the status. */
+  const queueHint = (job: Job) =>
+    connectivityNotice({ job, backendStatus, worker, cloudMode: CLOUD_MODE })?.title ?? null;
 
   const [filters, setFilters] = useState<JobFilters>({
     ...DEFAULT_JOB_FILTERS,
@@ -274,7 +280,7 @@ function JobsPage() {
                   aria-pressed={filters.status === s}
                   onClick={() => updateFilters({ status: s })}
                   className={cn(
-                    "rounded-sm px-2.5 py-1 text-[10px] uppercase tracking-widest",
+                    "rounded-sm px-2.5 py-1 text-[10px] uppercase tracking-widest pointer-coarse:min-h-10 pointer-coarse:px-3",
                     filters.status === s
                       ? "bg-selected/12 text-ivory ring-1 ring-selected/35"
                       : "text-muted-foreground hover:text-ivory",
@@ -414,89 +420,38 @@ function JobsPage() {
               />
             )
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[960px] text-[12px]">
-                <thead>
-                  <tr className="hairline-b bg-surface/60 text-[10px] uppercase tracking-widest text-subtle">
-                    <th className="w-8 px-3 py-2 text-left">
-                      <input
-                        ref={selectAllRef}
-                        type="checkbox"
-                        checked={allOnPageSelected}
-                        onChange={toggleAllOnPage}
-                        aria-label="Select all jobs on this page"
-                        className="h-3.5 w-3.5 accent-bronze"
-                      />
-                    </th>
-                    <Th active={sortBy === "id"} dir={sortDir} onClick={() => flipSort("id")}>
-                      ID
-                    </Th>
-                    <th className="px-3 py-2 text-left">Name</th>
-                    <th className="px-3 py-2 text-left">Status</th>
-                    <th className="px-3 py-2 text-left">Engine</th>
-                    <Th
-                      active={sortBy === "progress"}
-                      dir={sortDir}
-                      onClick={() => flipSort("progress")}
+            <>
+              {/* Phones: one card per job; the full table from md up. */}
+              <ul className="divide-y divide-border md:hidden" aria-label="Jobs">
+                {pageData.items.map((j) => {
+                  const isSel = selected.has(j.id);
+                  const running = j.status === "running";
+                  const busy = deleting && pendingDelete?.includes(j.id);
+                  const hint = queueHint(j);
+                  return (
+                    <li
+                      key={j.id}
+                      aria-busy={busy || undefined}
+                      className={cn("px-3 py-3", busy && "opacity-50", isSel && "bg-selected/6")}
                     >
-                      Progress
-                    </Th>
-                    <Th
-                      active={sortBy === "createdAt"}
-                      dir={sortDir}
-                      onClick={() => flipSort("createdAt")}
-                    >
-                      Created
-                    </Th>
-                    <Th
-                      active={sortBy === "duration"}
-                      dir={sortDir}
-                      onClick={() => flipSort("duration")}
-                    >
-                      Training
-                    </Th>
-                    <th className="px-3 py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageData.items.map((j) => {
-                    const isSel = selected.has(j.id);
-                    const running = j.status === "running";
-                    const busy = deleting && pendingDelete?.includes(j.id);
-                    return (
-                      <tr
-                        key={j.id}
-                        aria-busy={busy || undefined}
-                        className={cn(
-                          "hairline-b transition-colors",
-                          busy && "opacity-50",
-                          isSel ? "bg-selected/6" : "hover:bg-surface-2/60",
-                        )}
-                      >
-                        <td className={cell}>
+                      <div className="flex items-start gap-3">
+                        <label className="-m-2 grid h-11 w-11 shrink-0 place-items-center">
                           <input
                             type="checkbox"
                             checked={isSel}
                             onChange={() => toggle(j.id)}
                             aria-label={`Select ${j.id}`}
-                            className="h-3.5 w-3.5 accent-bronze"
+                            className="h-4 w-4 accent-bronze"
                           />
-                        </td>
-                        <td className={cn(cell, "mono text-bronze")}>{j.id}</td>
-                        <td className={cell}>
-                          <div className="text-ivory">{j.name}</div>
-                          {!dense && (
-                            <div className="mono text-[10px] text-subtle">
-                              {j.imageCount ?? 0} images
-                            </div>
-                          )}
-                        </td>
-                        <td className={cell}>
-                          <StatusBadge status={j.status} />
-                        </td>
-                        <td className={cn(cell, "mono text-muted-foreground")}>{j.engine}</td>
-                        <td className={cell}>
-                          <div className="flex items-center gap-2">
+                        </label>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="mono text-[12px] text-bronze">{j.id}</span>
+                            <StatusBadge status={j.status} />
+                          </div>
+                          <div className="mt-0.5 truncate text-[13px] text-ivory">{j.name}</div>
+                          {hint && <div className="mt-0.5 text-[11px] text-warning">{hint}</div>}
+                          <div className="mt-2 flex items-center gap-2">
                             <ProgressBar
                               value={j.progress}
                               tone={
@@ -506,62 +461,211 @@ function JobsPage() {
                                     ? "success"
                                     : "bronze"
                               }
-                              className="w-32"
+                              className="min-w-0 flex-1"
                             />
                             <span className="mono w-10 text-right text-[10px] text-subtle">
                               {j.progress}%
                             </span>
                           </div>
-                        </td>
-                        <td className={cn(cell, "mono text-muted-foreground")}>
-                          {formatCreated(j.createdAt)}
-                        </td>
-                        <td className={cn(cell, "mono text-muted-foreground")}>
-                          {j.duration ?? "—"}
-                        </td>
-                        <td className={cn(cell, "text-right")}>
-                          <div className="inline-flex items-center gap-1">
-                            <IconBtn
-                              label={offlineReason ?? `Open ${j.id} on the dashboard`}
-                              disabled={Boolean(offlineReason)}
+                          <div className="mono mt-1.5 flex flex-wrap gap-x-3 text-[10.5px] text-subtle">
+                            <span>{j.imageCount ?? 0} photos</span>
+                            <span>{formatCreated(j.createdAt)}</span>
+                            {j.duration && <span>training {j.duration}</span>}
+                          </div>
+                          <div className="mt-2 flex gap-2">
+                            <ButtonPro
+                              size="sm"
+                              variant="outline"
+                              reason={offlineReason}
                               onClick={() => {
                                 void openExistingJob(j.id);
                                 void router.navigate({ to: "/" });
                               }}
                             >
-                              <LayoutDashboard className="h-3 w-3" />
-                            </IconBtn>
-                            <IconBtn
-                              label={offlineReason ?? `Open ${j.id} in the viewer`}
-                              disabled={Boolean(offlineReason)}
+                              <LayoutDashboard className="h-3 w-3" /> Open
+                            </ButtonPro>
+                            <ButtonPro
+                              size="sm"
+                              variant="outline"
+                              reason={offlineReason}
                               onClick={() => {
                                 void openExistingJob(j.id);
                                 void router.navigate({ to: "/viewer" });
                               }}
                             >
-                              <Eye className="h-3 w-3" />
-                            </IconBtn>
-                            <IconBtn
-                              danger
-                              label={
-                                offlineReason ??
-                                (running
-                                  ? `${j.id} is running — cancel the run before deleting`
-                                  : `Delete ${j.id}`)
+                              <Eye className="h-3 w-3" /> View
+                            </ButtonPro>
+                            <ButtonPro
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Delete ${j.id}`}
+                              reason={
+                                offlineReason ?? (running ? "Cancel the run before deleting" : null)
                               }
-                              disabled={Boolean(offlineReason) || running || deleting}
+                              disabled={deleting}
                               onClick={() => requestDelete([j.id])}
                             >
                               <Trash2 className="h-3 w-3" />
-                            </IconBtn>
+                            </ButtonPro>
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[960px] text-[12px]">
+                  <thead>
+                    <tr className="hairline-b bg-surface/60 text-[10px] uppercase tracking-widest text-subtle">
+                      <th className="w-8 px-3 py-2 text-left">
+                        <input
+                          ref={selectAllRef}
+                          type="checkbox"
+                          checked={allOnPageSelected}
+                          onChange={toggleAllOnPage}
+                          aria-label="Select all jobs on this page"
+                          className="h-3.5 w-3.5 accent-bronze"
+                        />
+                      </th>
+                      <Th active={sortBy === "id"} dir={sortDir} onClick={() => flipSort("id")}>
+                        ID
+                      </Th>
+                      <th className="px-3 py-2 text-left">Name</th>
+                      <th className="px-3 py-2 text-left">Status</th>
+                      <th className="px-3 py-2 text-left">Engine</th>
+                      <Th
+                        active={sortBy === "progress"}
+                        dir={sortDir}
+                        onClick={() => flipSort("progress")}
+                      >
+                        Progress
+                      </Th>
+                      <Th
+                        active={sortBy === "createdAt"}
+                        dir={sortDir}
+                        onClick={() => flipSort("createdAt")}
+                      >
+                        Created
+                      </Th>
+                      <Th
+                        active={sortBy === "duration"}
+                        dir={sortDir}
+                        onClick={() => flipSort("duration")}
+                      >
+                        Training
+                      </Th>
+                      <th className="px-3 py-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageData.items.map((j) => {
+                      const isSel = selected.has(j.id);
+                      const running = j.status === "running";
+                      const busy = deleting && pendingDelete?.includes(j.id);
+                      return (
+                        <tr
+                          key={j.id}
+                          aria-busy={busy || undefined}
+                          className={cn(
+                            "hairline-b transition-colors",
+                            busy && "opacity-50",
+                            isSel ? "bg-selected/6" : "hover:bg-surface-2/60",
+                          )}
+                        >
+                          <td className={cell}>
+                            <input
+                              type="checkbox"
+                              checked={isSel}
+                              onChange={() => toggle(j.id)}
+                              aria-label={`Select ${j.id}`}
+                              className="h-3.5 w-3.5 accent-bronze"
+                            />
+                          </td>
+                          <td className={cn(cell, "mono text-bronze")}>{j.id}</td>
+                          <td className={cell}>
+                            <div className="text-ivory">{j.name}</div>
+                            {!dense && (
+                              <div className="mono text-[10px] text-subtle">
+                                {j.imageCount ?? 0} images
+                              </div>
+                            )}
+                          </td>
+                          <td className={cell}>
+                            <StatusBadge status={j.status} />
+                            {queueHint(j) && (
+                              <div className="mt-1 text-[10px] text-warning">{queueHint(j)}</div>
+                            )}
+                          </td>
+                          <td className={cn(cell, "mono text-muted-foreground")}>{j.engine}</td>
+                          <td className={cell}>
+                            <div className="flex items-center gap-2">
+                              <ProgressBar
+                                value={j.progress}
+                                tone={
+                                  j.status === "failed"
+                                    ? "destructive"
+                                    : j.status === "completed"
+                                      ? "success"
+                                      : "bronze"
+                                }
+                                className="w-32"
+                              />
+                              <span className="mono w-10 text-right text-[10px] text-subtle">
+                                {j.progress}%
+                              </span>
+                            </div>
+                          </td>
+                          <td className={cn(cell, "mono text-muted-foreground")}>
+                            {formatCreated(j.createdAt)}
+                          </td>
+                          <td className={cn(cell, "mono text-muted-foreground")}>
+                            {j.duration ?? "—"}
+                          </td>
+                          <td className={cn(cell, "text-right")}>
+                            <div className="inline-flex items-center gap-1">
+                              <IconBtn
+                                label={offlineReason ?? `Open ${j.id} on the dashboard`}
+                                disabled={Boolean(offlineReason)}
+                                onClick={() => {
+                                  void openExistingJob(j.id);
+                                  void router.navigate({ to: "/" });
+                                }}
+                              >
+                                <LayoutDashboard className="h-3 w-3" />
+                              </IconBtn>
+                              <IconBtn
+                                label={offlineReason ?? `Open ${j.id} in the viewer`}
+                                disabled={Boolean(offlineReason)}
+                                onClick={() => {
+                                  void openExistingJob(j.id);
+                                  void router.navigate({ to: "/viewer" });
+                                }}
+                              >
+                                <Eye className="h-3 w-3" />
+                              </IconBtn>
+                              <IconBtn
+                                danger
+                                label={
+                                  offlineReason ??
+                                  (running
+                                    ? `${j.id} is running — cancel the run before deleting`
+                                    : `Delete ${j.id}`)
+                                }
+                                disabled={Boolean(offlineReason) || running || deleting}
+                                onClick={() => requestDelete([j.id])}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </IconBtn>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {filtered.length > 0 && (

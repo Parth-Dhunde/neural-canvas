@@ -43,12 +43,12 @@ export function BackendStatusBadge() {
           type="button"
           aria-label={`Backend status: ${config.label}`}
           className={cn(
-            "flex items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 py-1 text-[11px] hover:border-border-strong",
+            "flex shrink-0 items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 py-1 text-[11px] hover:border-border-strong pointer-coarse:min-h-10",
           )}
         >
           <span className="text-[10px]">{config.emoji}</span>
-          <span className={cn("h-1.5 w-1.5 rounded-full", config.dot)} />
-          <span className="mono text-ivory">{config.label}</span>
+          <span className={cn("hidden h-1.5 w-1.5 rounded-full sm:inline-block", config.dot)} />
+          <span className="mono hidden text-ivory min-[420px]:inline">{config.label}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 border-border bg-popover p-0">

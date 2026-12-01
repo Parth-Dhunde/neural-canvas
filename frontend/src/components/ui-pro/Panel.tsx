@@ -124,7 +124,11 @@ export const ButtonPro = forwardRef<HTMLButtonElement, ButtonProProps>(function 
     danger:
       "bg-destructive/12 border border-destructive/55 text-destructive hover:bg-destructive/20 hover:border-destructive/75 active:bg-destructive/25",
   };
-  const sizes = { sm: "h-7 px-2.5 text-[11px]", md: "h-8 px-3 text-[12px]" };
+  // Touch screens get 44 px targets; mouse layouts keep the compact desktop sizes.
+  const sizes = {
+    sm: "h-7 px-2.5 text-[11px] pointer-coarse:h-11 pointer-coarse:px-3.5",
+    md: "h-8 px-3 text-[12px] pointer-coarse:h-11 pointer-coarse:px-4",
+  };
   const button = (
     <button
       {...props}

@@ -735,3 +735,40 @@ html.theme-transition *::after {
     transition: none !important;
   }
 }
+
+/* Mobile safe areas (notches, rounded corners, the gesture bar). Insets are 0 on desktops. */
+.nc-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: auto;
+  min-height: calc(3rem + env(safe-area-inset-top, 0px));
+}
+.nc-safe-x {
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+}
+.nc-safe-left {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+.nc-safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+.nc-safe-area {
+  padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+    max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+}
+.nc-safe-footer {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* Touch screens: comfortable form controls everywhere (44 px), without changing desktop sizes. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select {
+    min-height: 2.75rem;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-width: 1.125rem;
+    min-height: 1.125rem;
+  }
+}

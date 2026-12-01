@@ -115,8 +115,9 @@ function ViewerPage() {
         }
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[260px_1fr_300px] gap-0">
-        <div className="hairline-r flex flex-col bg-surface/40">
+      {/* Phones and tablets: the 3D view first, then the job list, then the inspector. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-[260px_1fr_300px]">
+        <div className="hairline-b order-2 flex max-h-64 flex-col bg-surface/40 lg:order-none lg:max-h-none lg:border-b-0 lg:hairline-r">
           <div className="hairline-b nc-panel-header px-4 py-3">
             <div className="label-caps">Jobs · {listedJobs.length}</div>
           </div>
@@ -157,7 +158,7 @@ function ViewerPage() {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col bg-viewport">
+        <div className="order-1 flex h-[min(65dvh,560px)] min-h-80 min-w-0 flex-col bg-viewport lg:order-none lg:h-auto lg:min-h-0">
           <div className="hairline-b nc-panel-header flex h-9 shrink-0 items-center justify-between gap-3 bg-surface/60 px-3">
             <div className="mono truncate text-[10px] uppercase tracking-widest text-subtle">
               {selectedJob
@@ -178,7 +179,7 @@ function ViewerPage() {
                   onClick={() => setViewer({ imageSource: t.id })}
                   disabled={!t.enabled}
                   className={cn(
-                    "mono rounded-sm px-2 py-0.5 text-[10px] uppercase tracking-widest transition-colors",
+                    "mono rounded-sm px-2 py-0.5 text-[10px] uppercase tracking-widest transition-colors pointer-coarse:px-3 pointer-coarse:py-2",
                     tab === t.id
                       ? "bg-selected/15 text-selected"
                       : "text-muted-foreground hover:text-ivory",
@@ -237,7 +238,7 @@ function ViewerPage() {
           </div>
         </div>
 
-        <div className="hairline-l flex flex-col overflow-y-auto bg-surface/40">
+        <div className="order-3 flex flex-col bg-surface/40 lg:order-none lg:overflow-y-auto lg:hairline-l">
           <div className="hairline-b nc-panel-header px-4 py-3">
             <div className="label-caps">Inspector</div>
             {selectedJob ? (

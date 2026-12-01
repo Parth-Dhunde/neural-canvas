@@ -128,8 +128,12 @@ export function Terminal({
 
   return (
     <div
-      className={cn("hairline-t relative flex shrink-0 flex-col nc-console", !open && "h-8")}
-      style={{ height: open ? height : 32 }}
+      className={cn(
+        "hairline-t relative flex shrink-0 flex-col nc-console",
+        !open && "h-8 pointer-coarse:h-11",
+      )}
+      // On phones the open terminal never takes more than about half the screen.
+      style={{ height: open ? `min(${height}px, 45dvh)` : undefined }}
     >
       {open && (
         <div
@@ -138,10 +142,11 @@ export function Terminal({
         />
       )}
 
-      <div className="flex h-8 shrink-0 items-center gap-2 px-3">
+      <div className="flex h-8 min-w-0 shrink-0 items-center gap-2 overflow-hidden px-3 pointer-coarse:h-11">
         <button
           onClick={onToggle}
-          className="flex items-center gap-1.5 text-[11px] tracking-widest uppercase text-muted-foreground hover:text-ivory"
+          aria-expanded={open}
+          className="flex shrink-0 items-center gap-1.5 text-[11px] tracking-widest uppercase text-muted-foreground hover:text-ivory pointer-coarse:min-h-10"
         >
           <TerminalIcon className="h-3.5 w-3.5" strokeWidth={1.6} />
           Terminal
@@ -186,14 +191,18 @@ export function Terminal({
                 </span>
               )}
             </div>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[10px] uppercase tracking-widest text-subtle hover:text-ivory">
+            <label
+              title="Auto-scroll"
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[10px] uppercase tracking-widest text-subtle hover:text-ivory pointer-coarse:min-h-10"
+            >
               <input
                 type="checkbox"
                 checked={autoScroll}
                 onChange={(e) => setTerminal({ autoScroll: e.target.checked })}
                 className="h-3 w-3 accent-bronze"
               />
-              Auto-scroll
+              <span className="hidden sm:inline">Auto-scroll</span>
+              <span className="sr-only sm:hidden">Auto-scroll</span>
             </label>
             <button
               onClick={() => void copyVisible()}
@@ -205,7 +214,7 @@ export function Terminal({
                     : "Copy displayed lines"
               }
               aria-label="Copy logs"
-              className="grid h-6 w-6 place-items-center rounded-sm hover:bg-surface-2"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-sm hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10"
             >
               {copyState === "copied" ? (
                 <Check className="h-3.5 w-3.5 text-success" strokeWidth={1.6} />
@@ -219,7 +228,7 @@ export function Terminal({
               onClick={clearDisplay}
               title="Clear display (job log history is kept)"
               aria-label="Clear display"
-              className="grid h-6 w-6 place-items-center rounded-sm hover:bg-surface-2"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-sm hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10"
             >
               <Trash2 className="h-3.5 w-3.5 text-subtle" strokeWidth={1.6} />
             </button>
@@ -227,7 +236,7 @@ export function Terminal({
               onClick={scrollToBottom}
               title="Jump to latest"
               aria-label="Jump to latest"
-              className="grid h-6 w-6 place-items-center rounded-sm hover:bg-surface-2"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-sm hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10"
             >
               <ArrowDownToLine className="h-3.5 w-3.5 text-subtle" strokeWidth={1.6} />
             </button>
@@ -242,7 +251,7 @@ export function Terminal({
             onScroll={onScroll}
             role="log"
             aria-label="Pipeline log output"
-            className="mono terminal-body h-full select-text overflow-auto px-4 py-2 text-[12px] leading-[1.6]"
+            className="mono terminal-body h-full select-text overflow-auto px-3 py-2 text-[11px] leading-[1.6] sm:px-4 sm:text-[12px]"
           >
             {logStream.truncated && (
               <div className="mb-1 text-[11px] text-subtle">
@@ -287,9 +296,15 @@ export function Terminal({
 
 const LogLine = memo(function LogLine({ line }: { line: LogEntry }) {
   return (
-    <div className="flex gap-3 text-muted-foreground" data-seq={line.seq} data-job={line.jobId}>
-      <span className="w-[4.5rem] shrink-0 text-subtle">{line.time}</span>
-      <span className={cn("w-10 shrink-0 uppercase", levelColor(line.level))}>{line.level}</span>
+    <div
+      className="flex gap-2 text-muted-foreground sm:gap-3"
+      data-seq={line.seq}
+      data-job={line.jobId}
+    >
+      <span className="w-14 shrink-0 text-subtle sm:w-[4.5rem]">{line.time}</span>
+      <span className={cn("w-9 shrink-0 uppercase sm:w-10", levelColor(line.level))}>
+        {line.level}
+      </span>
       <span className="hidden w-6 shrink-0 text-subtle sm:inline" title="Pipeline stage">
         {line.stageId ? `S${line.stageId}` : ""}
       </span>

@@ -30,16 +30,16 @@ export function Topbar({
         : "Waiting";
 
   return (
-    <header className="hairline-b relative z-50 flex h-12 shrink-0 items-center gap-2 nc-topbar nc-chrome px-2 sm:gap-3 sm:px-3">
+    <header className="nc-safe-x nc-safe-top hairline-b relative z-50 flex h-12 shrink-0 items-center gap-2 nc-topbar nc-chrome px-2 sm:gap-3 sm:px-3 pointer-coarse:h-14">
       <button
         type="button"
         onClick={onToggleNav}
         aria-label={navOpen ? "Close navigation" : "Open navigation"}
         aria-expanded={navOpen}
         aria-controls="app-navigation"
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-surface-2 hover:text-ivory lg:hidden"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-surface-2 hover:text-ivory pointer-coarse:h-11 pointer-coarse:w-11 lg:hidden"
       >
-        {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        {navOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
       </button>
       <div className="hidden items-center gap-2 pl-1 lg:flex">
         <div className="flex gap-1.5">
@@ -118,7 +118,8 @@ export function Topbar({
 
       <BackendStatusBadge />
 
-      <ThemeSwitcher />
+      {/* Below sm the theme switcher lives in the navigation drawer. */}
+      <ThemeSwitcher className="hidden sm:flex" />
     </header>
   );
 }
