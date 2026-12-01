@@ -43,7 +43,12 @@ export function JobStatusNotice({
     cloudMode: CLOUD_MODE,
   });
 
-  if (notice) {
+  // A queued cloud job's worker state is part of the queue panel (QueuePanel); say it once.
+  const coveredByQueuePanel =
+    CLOUD_MODE &&
+    job?.status === "queued" &&
+    (notice?.kind === "worker-offline-queued" || notice?.kind === "waiting-for-worker");
+  if (notice && !coveredByQueuePanel) {
     const Icon = ICONS[notice.kind];
     return (
       <div

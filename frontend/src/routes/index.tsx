@@ -12,6 +12,7 @@ import { LocalBackendNotice } from "@/components/shell/BackendNotices";
 import { EnginePicker } from "@/components/shell/EnginePicker";
 import { DatasetDropzone } from "@/components/upload/DatasetDropzone";
 import { JobStatusNotice } from "@/components/pipeline/JobStatusNotice";
+import { QueuePanel } from "@/components/pipeline/QueuePanel";
 import { CLOUD_MODE } from "@/lib/cloudMode";
 import { startBlockedByPhotos } from "@/lib/photoRules";
 import {
@@ -426,6 +427,7 @@ function Dashboard() {
             </div>
           }
         >
+          <QueuePanel className="mb-3" />
           <JobStatusNotice
             job={currentJob}
             failedStage={

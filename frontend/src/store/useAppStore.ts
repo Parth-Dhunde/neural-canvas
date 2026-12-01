@@ -13,6 +13,7 @@ import type {
   HardwareInfo,
   Job,
   LogEntry,
+  JobQueue,
   PhotoRules,
   LogStreamState,
   PipelineExecution,
@@ -36,6 +37,9 @@ interface AppStore {
   setPhotoRules: (rules: Partial<PhotoRules>) => void;
   worker: WorkerStatus;
   setWorker: (worker: Partial<WorkerStatus>) => void;
+  /** Cloud mode: the current job's place in the GPU queue (null when unknown). */
+  queue: JobQueue | null;
+  setQueue: (queue: JobQueue | null) => void;
 
   // Engine
   selectedEngine: EngineId;
@@ -125,6 +129,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     checkedAt: null,
   },
   setWorker: (worker) => set((s) => ({ worker: { ...s.worker, ...worker } })),
+  queue: null,
+  setQueue: (queue) => set({ queue }),
 
   selectedEngine: "Instant-NGP",
   setSelectedEngine: (engine) => set({ selectedEngine: engine }),

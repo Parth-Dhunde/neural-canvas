@@ -3,9 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { Search, Activity, Menu, X } from "lucide-react";
 import { BackendStatusBadge } from "./BackendStatusBadge";
 import { EnginePicker } from "./EnginePicker";
+import { QueueIndicator } from "./QueueIndicator";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { useAppStore } from "@/store/useAppStore";
-import { cn } from "@/lib/utils";
 
 export function Topbar({
   navOpen = false,
@@ -14,7 +14,6 @@ export function Topbar({
   navOpen?: boolean;
   onToggleNav?: () => void;
 }) {
-  const currentJob = useAppStore((s) => s.currentJob);
   const pipeline = useAppStore((s) => s.pipeline);
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
@@ -53,24 +52,8 @@ export function Topbar({
 
       <div className="flex min-w-0 items-center gap-2">
         <span className="label-caps hidden sm:inline">Job</span>
-        <div className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 py-1">
-          {currentJob ? (
-            <>
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                  activeStep ? "nc-live-dot bg-bronze" : "bg-subtle",
-                )}
-              />
-              <span className="mono truncate text-[12px] text-ivory">{currentJob.id}</span>
-              <span className="hidden truncate text-[12px] text-muted-foreground md:inline">
-                / {currentJob.name}
-              </span>
-            </>
-          ) : (
-            <span className="mono text-[12px] text-muted-foreground">No active job</span>
-          )}
-        </div>
+        {/* Current job, its state and (cloud mode) queue position; opens the dashboard. */}
+        <QueueIndicator />
       </div>
 
       <EnginePicker className="hidden sm:block" />

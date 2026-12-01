@@ -6,6 +6,7 @@ import { Terminal } from "./Terminal";
 import { BackendOfflineBanner, CloudUsageBanner, WorkerOfflineBanner } from "./BackendNotices";
 import { useBackendHealth } from "@/hooks/useBackendHealth";
 import { useBackendRules, useWorkerStatus } from "@/hooks/useBackendRules";
+import { useJobQueue } from "@/hooks/useJobQueue";
 import { usePersistedSettings } from "@/hooks/usePersistedSettings";
 import { useJobsSync } from "@/hooks/useJobsSync";
 import { usePipelineActivity } from "@/hooks/usePipelineActivity";
@@ -29,6 +30,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
   useBackendHealth();
   useBackendRules();
   useWorkerStatus();
+  useJobQueue();
   useJobsSync();
   usePipelineActivity();
   const terminalOpen = useAppStore((s) => s.terminal.open);

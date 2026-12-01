@@ -228,6 +228,38 @@ export interface PhotoRules {
   maxFileBytes: number;
 }
 
+/** Approximate wait for a queued job, or why none is given (cloud API, /api/jobs/{id}/queue). */
+export type QueueEstimate =
+  | {
+      available: true;
+      startingSoon: boolean;
+      lowSeconds: number;
+      highSeconds: number;
+      basedOn: number;
+    }
+  | {
+      available: false;
+      reason: "worker_offline" | "not_enough_history" | string;
+      basedOn?: number;
+    };
+
+/** One job's place in the GPU queue: its own position and counts only. */
+export interface JobQueue {
+  jobId: string;
+  status: JobStatus;
+  inQueue: boolean;
+  position: number | null;
+  ahead: number | null;
+  waiting: number;
+  gpuBusy: boolean;
+  runningIsThisJob: boolean;
+  workerOnline: boolean;
+  workerLastSeen: string | null;
+  estimate: QueueEstimate | null;
+  checkedAt: string;
+  pollAfterSeconds: number;
+}
+
 /** Cloud mode: whether the GPU workstation is in contact with the cloud API. */
 export interface WorkerStatus {
   /** False until the first successful check. */
