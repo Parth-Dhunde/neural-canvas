@@ -41,9 +41,8 @@ jobs:
     needs: render
     runs-on: ubuntu-24.04
     environment: production
-    defaults:
-      run:
-        working-directory: frontend
+    # The Vercel CLI runs from the repository root: the project's Root Directory setting
+    # ("frontend") is applied by the CLI itself, so it must not be applied twice.
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -58,6 +57,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        working-directory: frontend
       - name: Pull production settings and environment
         run: npx --yes vercel@65.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
       - name: Build

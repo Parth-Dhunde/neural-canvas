@@ -1,6 +1,7 @@
 """Start the GPU worker: ``python -m app.cloud.worker [--forever] [--once]``.
 
-Reads CLOUD_API_URL, WORKER_TOKEN and WORKER_ID from the environment (or a local .env file
+Reads CLOUD_API_URL, WORKER_TOKEN and WORKER_ID from the process environment only; no file is
+read. Export them first, e.g. ``set -a; . ../../cloud-setup/worker.env; set +a`` (that file lives
 outside Git). Refuses to start unless its root is the isolated ``cloud-worker/jobs`` folder.
 """
 

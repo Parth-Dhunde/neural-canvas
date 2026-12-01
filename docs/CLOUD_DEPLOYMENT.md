@@ -81,8 +81,10 @@ mode `600`.
 ## 3. Render
 
 1. **New → Blueprint** → connect GitHub → repository `Parth-Dhunde/neural-canvas`, branch `main`.
-   Render reads `render.yaml` (free web service `neuralcanvas-api`, auto-deploy off). Change
-   `region` in `render.yaml` first if Oregon is far from your Neon region.
+   Render reads `render.yaml` (free web service `neuralcanvas-api`, auto-deploy off) in
+   region `singapore`, next to the Neon project (AWS ap-southeast-1). A Render service cannot
+   change region after it is created, so edit `region` in `render.yaml` before this step if your
+   Neon project is elsewhere.
 2. Enter the prompted values:
 
    | Variable | Value |

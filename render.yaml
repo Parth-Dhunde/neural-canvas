@@ -7,7 +7,7 @@ services:
     runtime: python
     plan: free
     # Pick the region closest to your Neon project (oregon, ohio, virginia, frankfurt, singapore).
-    region: oregon
+    region: singapore
     rootDir: backend
     buildCommand: pip install -r requirements-cloud.txt
     startCommand: uvicorn app.cloud.main:app --host 0.0.0.0 --port $PORT --no-server-header

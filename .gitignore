@@ -22,6 +22,8 @@ backend/.ruff_cache/
 .env
 .env.*
 !.env.example
+# Cloud worker credentials belong in ../cloud-setup/worker.env (outside Git); never commit a copy
+worker.env
 
 # Runtime data. Anchored with a leading "/": an unanchored "jobs/" also matched the
 # source package backend/app/jobs/ and silently kept new modules out of git.
