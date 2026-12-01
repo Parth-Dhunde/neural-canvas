@@ -18,7 +18,8 @@ from fastapi.responses import JSONResponse, Response
 from app.cloud import CODE_VERSION
 from app.cloud.api import owner, transfer, worker
 from app.cloud.db import Database
-from app.cloud.reconciler import Reconciler
+from app.cloud.queue import QueueCache
+from app.cloud.reconciler import LEASE_RECONNECT_GRACE_SECONDS, Reconciler
 from app.cloud.settings import CloudConfigError, CloudSettings, get_cloud_settings, require_valid
 from app.cloud.storage import B2ObjectStore, ObjectStore
 from app.cloud.transfer import TransferGate
@@ -27,7 +28,7 @@ logger = logging.getLogger("neuralcanvas.cloud")
 
 # Schema compatibility (expand/contract): this code needs at least SCHEMA_MIN and understands
 # contract migrations up to SCHEMA_MAX_CONTRACT. Expand migrations newer than this are fine.
-SCHEMA_MIN = "0002"
+SCHEMA_MIN = "0003"
 SCHEMA_MAX_CONTRACT = "0002"
 HEADER_ESTIMATE = 200  # bytes of status line and headers per response, for the estimate
 
@@ -100,11 +101,13 @@ def create_cloud_app(
             app.state.db.close()
 
     async def maintenance_loop(app: FastAPI) -> None:
-        reconciler = Reconciler(app.state.db, app.state.store)
+        reconciler = Reconciler(app.state.db, app.state.store, lease_grace_seconds=LEASE_RECONNECT_GRACE_SECONDS)
         while True:
             await asyncio.sleep(settings.reconcile_interval_seconds)
             try:
-                await asyncio.to_thread(reconciler.run_once)
+                report = await asyncio.to_thread(reconciler.run_once)
+                if report.requeued:
+                    app.state.queue.invalidate()  # lost workers' jobs are back in the queue
                 app.state.gate.janitor()
                 counter = counter_holder.get("counter")
                 api_bytes = counter.take() if counter else 0
@@ -119,6 +122,7 @@ def create_cloud_app(
     app.state.settings = settings
     app.state.db = db or Database(settings.database_url.get_secret_value(), max_size=settings.db_pool_max)
     app.state.store = store or B2ObjectStore(settings)
+    app.state.queue = QueueCache()
     app.state.gate = TransferGate(
         root=settings.transfer_tmp_dir, max_concurrent=settings.max_concurrent_transfers,
         disk_budget=settings.temp_disk_budget_bytes, disk_reserve=settings.temp_disk_reserve_bytes,

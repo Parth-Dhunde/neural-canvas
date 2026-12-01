@@ -18,6 +18,14 @@ STAGES = (
 ACTIVE_STATUSES = ("queued", "running", "paused")
 
 
+def too_few_photos_message(count: int, minimum: int) -> str:
+    """The same wording as local mode (app.pipeline.photo_requirements)."""
+    have = f"{count} photo" + ("" if count == 1 else "s")
+    return (f"This job has {have}; at least {minimum} are needed. Take overlapping photos of the "
+            "object from different directions (front, back, both sides, above and below), "
+            "not several shots from the same spot.")
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.astimezone(timezone.utc).isoformat() if value else None
 
@@ -60,9 +68,15 @@ def job_response(row: dict, originals: list[str]) -> dict[str, Any]:
         view["completed_at"] = _iso(row.get("completed_at")) or view.get("completed_at")
     if status == "queued":
         view["interrupted"] = False
+    expiries = int(row.get("lease_expiries") or 0)
     view["cloud"] = {
         "status": status, "attempt": row.get("attempt", 0), "cancel_requested": row.get("cancel_requested_at") is not None,
         "queued_at": _iso(row.get("queued_at")),
+        # The run was interrupted because the GPU worker stopped responding; the job is queued
+        # again and continues from its completed stages when a worker reconnects.
+        "waiting_for_worker": status == "queued" and expiries > 0,
+        "worker_disconnects": expiries,
+        "lease_expires_at": _iso(row.get("lease_expires_at")) if status == "running" else None,
     }
     return view
 

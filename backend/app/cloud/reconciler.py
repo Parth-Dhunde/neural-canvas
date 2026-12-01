@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -19,6 +20,10 @@ from app.cloud.storage import ObjectStore, VersionInfo
 logger = logging.getLogger("neuralcanvas.cloud.reconciler")
 
 SCAN_EVERY = timedelta(hours=6)
+# After this API instance starts, expired leases are left alone for this long. While the API
+# was unreachable, workers could not renew their leases; this gives a worker that kept running
+# time to reconnect and renew (an expired lease is still its holder's until it is requeued).
+LEASE_RECONNECT_GRACE_SECONDS = 300.0
 
 
 @dataclass
@@ -35,10 +40,12 @@ class ReconcileReport:
 
 
 class Reconciler:
-    def __init__(self, db: Database, store: ObjectStore, *, holder: uuid.UUID | None = None) -> None:
+    def __init__(self, db: Database, store: ObjectStore, *, holder: uuid.UUID | None = None,
+                 lease_grace_seconds: float = 0.0) -> None:
         self.db = db
         self.store = store
         self.holder = holder or uuid.uuid4()
+        self.lease_grace_until = time.monotonic() + lease_grace_seconds
 
     def _db_now(self):
         return self.db.one("SELECT now() AS now")["now"]
@@ -48,7 +55,8 @@ class Reconciler:
         if not self.db.scalar("claim_maintenance", self.holder, 300):
             return report
         report.expired = int(self.db.scalar("expire_stale") or 0)
-        report.requeued = int(self.db.scalar("requeue_expired_leases") or 0)
+        if time.monotonic() >= self.lease_grace_until:
+            report.requeued = int(self.db.scalar("requeue_expired_leases") or 0)
         for attempt in self.db.call("due_attempts", 200):
             try:
                 # Follow an attempt through several states in one pass (e.g. unsent →

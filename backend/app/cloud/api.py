@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from app.cloud import CODE_VERSION, views
 from app.cloud.db import CloudError, Database
 from app.cloud.storage import ObjectStore
+from app.cloud.queue import QueueCache, job_queue_view
 from app.cloud.tokens import TRANSFER_PREFIX, matches_any, new_transfer_token, token_digest
 from app.cloud.transfer import CapacityError, ReceiveFailed, ReceiveRejected, TransferGate, receive_body
 from app.cloud.writer import execute_write
@@ -63,6 +64,15 @@ def get_db(request: Request) -> Database:
 
 def get_store(request: Request) -> ObjectStore:
     return request.app.state.store
+
+
+def get_queue(request: Request) -> QueueCache:
+    return request.app.state.queue
+
+
+def _queue_changed(request: Request) -> None:
+    """A job entered or left the queue or the GPU: the next queue read is fresh."""
+    request.app.state.queue.invalidate()
 
 
 async def call(db: Database, function: str, *args: Any) -> list[dict]:
@@ -143,8 +153,13 @@ class UploadFileSpec(BaseModel):
     content_type: Literal["image/jpeg", "image/png"]
 
 
+# Files described in one upload request (request-size protection, not a per-job image cap:
+# a job's image count is limits.max_files_per_job, and clients send files in small batches).
+MAX_FILES_PER_UPLOAD_REQUEST = 100
+
+
 class UploadRequest(BaseModel):
-    files: list[UploadFileSpec] = Field(min_length=1, max_length=100)
+    files: list[UploadFileSpec] = Field(min_length=1, max_length=MAX_FILES_PER_UPLOAD_REQUEST)
 
 
 class BytesBody(BaseModel):
@@ -221,8 +236,9 @@ async def _delete(db: Database, job_id: str) -> dict:
 
 
 @owner.delete("/api/jobs/{job_id}", status_code=204)
-async def delete_job(job_id: str, db: Database = Depends(get_db)) -> Response:
+async def delete_job(job_id: str, request: Request, db: Database = Depends(get_db)) -> Response:
     outcome = await _delete(db, job_id)
+    _queue_changed(request)
     if outcome["status"] == "not_found":
         raise HTTPException(404, outcome["detail"])
     if outcome["status"] != "deleted":
@@ -231,7 +247,8 @@ async def delete_job(job_id: str, db: Database = Depends(get_db)) -> Response:
 
 
 @owner.post("/api/jobs/bulk-delete")
-async def bulk_delete(body: BulkDelete, db: Database = Depends(get_db)) -> dict:
+async def bulk_delete(body: BulkDelete, request: Request, db: Database = Depends(get_db)) -> dict:
+    _queue_changed(request)
     seen: list[str] = []
     for job_id in body.job_ids:
         if job_id not in seen:
@@ -278,18 +295,37 @@ async def get_logs(job_id: str, db: Database = Depends(get_db), after: int = Que
     }
 
 
+@owner.get("/api/jobs/{job_id}/queue")
+async def job_queue(job_id: str, db: Database = Depends(get_db), queue: QueueCache = Depends(get_queue)) -> dict:
+    """This job's place in the GPU queue (own position and counts only)."""
+    row = await _job_row(db, job_id)
+    snapshot = await run_in_threadpool(queue.get, db)
+    return job_queue_view(snapshot, row)
+
+
 @owner.post("/api/jobs/{job_id}/pipeline/start")
-async def start(job_id: str, db: Database = Depends(get_db)) -> dict:
-    await _job_row(db, job_id)
-    await call(db, "submit_job", job_id)
-    return {"job_id": job_id, "stages_run": [], "logs": [f"[{job_id}] Queued for the GPU worker."],
+async def start(job_id: str, request: Request, db: Database = Depends(get_db)) -> dict:
+    """Queue a waiting job, or queue a failed or cancelled job again (it resumes on the worker
+    from the stages it already completed). The database enforces the minimum photo count."""
+    row = await _job_row(db, job_id)
+    retry = row["status"] in ("failed", "cancelled")
+    if row["status"] in ("waiting", "failed", "cancelled"):
+        minimum = (await query(db, "SELECT min_files_per_job FROM neuralcanvas.limits"))[0]["min_files_per_job"]
+        committed = len((await _originals(db, [job_id]))[job_id])
+        if committed < minimum:
+            raise HTTPException(409, views.too_few_photos_message(committed, minimum))
+    await call(db, "retry_job" if retry else "submit_job", job_id)
+    _queue_changed(request)
+    message = "Queued again for the GPU worker." if retry else "Queued for the GPU worker."
+    return {"job_id": job_id, "stages_run": [], "logs": [f"[{job_id}] {message}"],
             "stopped_reason": "queued"}
 
 
 @owner.post("/api/jobs/{job_id}/pipeline/cancel")
-async def cancel(job_id: str, db: Database = Depends(get_db)) -> dict:
+async def cancel(job_id: str, request: Request, db: Database = Depends(get_db)) -> dict:
     await _job_row(db, job_id)
     await call(db, "cancel_job", job_id)
+    _queue_changed(request)
     row = await _job_row(db, job_id)
     return views.pipeline_response(row, True)
 
@@ -357,7 +393,9 @@ async def capabilities(db: Database = Depends(get_db)) -> dict:
     return {
         "cloud": True, "version": CODE_VERSION,
         "limits": {
+            "min_files_per_job": limits["min_files_per_job"],
             "max_files_per_job": limits["max_files_per_job"],
+            "max_files_per_request": MAX_FILES_PER_UPLOAD_REQUEST,
             "max_file_bytes": limits["max_original_bytes"],
             "max_job_bytes": limits["job_original_cap_bytes"],
             "max_concurrent_uploads": 2,
@@ -424,6 +462,27 @@ def _budget_json(row: dict) -> dict:
     read_at = row["meter_read_at"]
     out["meter_stale"] = read_at is None or datetime.now(timezone.utc) - read_at > timedelta(days=7)
     return out
+
+
+# A worker polls for work every 30 s and heartbeats every 30 s while running a job.
+WORKER_ONLINE_WINDOW = "2 minutes"
+
+
+@owner.get("/api/cloud/worker")
+async def worker_state(db: Database = Depends(get_db)) -> dict:
+    """Whether a GPU worker has been in contact recently (no identifiers beyond the count)."""
+    rows = await query(db, f"""SELECT max(last_seen) AS last_seen,
+                                      count(*) FILTER (WHERE last_seen > now() - interval '{WORKER_ONLINE_WINDOW}') AS online
+                                 FROM neuralcanvas.worker_status""")
+    running = await query(db, "SELECT count(*) AS n FROM neuralcanvas.jobs WHERE status = 'running'")
+    queued = await query(db, "SELECT count(*) AS n FROM neuralcanvas.jobs WHERE status = 'queued' AND delete_requested_at IS NULL")
+    last_seen = rows[0]["last_seen"]
+    return {
+        "online": bool(rows[0]["online"]),
+        "last_seen": last_seen.isoformat() if last_seen else None,
+        "running_jobs": int(running[0]["n"]),
+        "queued_jobs": int(queued[0]["n"]),
+    }
 
 
 @owner.get("/api/cloud/budget")
@@ -568,12 +627,14 @@ async def hello(body: Hello, db: Database = Depends(get_db)) -> dict:
 
 
 @worker.post("/claim")
-async def claim(body: Claim, db: Database = Depends(get_db), store: ObjectStore = Depends(get_store)) -> Response:
+async def claim(body: Claim, request: Request, db: Database = Depends(get_db),
+                store: ObjectStore = Depends(get_store)) -> Response:
     await call(db, "worker_seen", body.worker_id, CODE_VERSION, None)
     lease = uuid.uuid4()
     rows = await call(db, "claim_job", body.worker_id, lease)
     if not rows:
         return Response(status_code=204)
+    _queue_changed(request)
     job = rows[0]
     return JSONResponse({
         "job_id": job["job_id"], "name": job["name"], "attempt": job["attempt"], "lease_token": str(lease),
@@ -617,10 +678,11 @@ async def outputs(job_id: str, body: OutputRequest, db: Database = Depends(get_d
 
 
 @worker.post("/jobs/{job_id}/finish")
-async def finish(job_id: str, body: Finish, db: Database = Depends(get_db)) -> dict:
+async def finish(job_id: str, body: Finish, request: Request, db: Database = Depends(get_db)) -> dict:
     _check_job_id(job_id)
     outcome = await scalar(db, "finish_job", job_id, body.lease_token, body.outcome, body.error,
                            _jsonb(body.job_view), _jsonb(body.pipeline_view), _jsonb(body.exports_view))
+    _queue_changed(request)
     return {"status": outcome}
 
 
