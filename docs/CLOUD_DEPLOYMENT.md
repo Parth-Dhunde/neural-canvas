@@ -42,11 +42,15 @@ mode `600`.
    cd website/backend
    read -rs DATABASE_OWNER_URL && export DATABASE_OWNER_URL     # paste the owner URL
    .venv/bin/python -m app.cloud.bootstrap --app-url-file ../../cloud-setup/neon_app_url.txt
-   .venv/bin/python -m app.cloud.migrate plan                    # expect: pending 0001, 0002
+   .venv/bin/python -m app.cloud.migrate plan                    # expect: pending 0001, 0002, 0003
    .venv/bin/python -m app.cloud.migrate apply
-   .venv/bin/python -m app.cloud.migrate status                  # applied 0001, 0002
+   .venv/bin/python -m app.cloud.migrate status                  # applied 0001, 0002, 0003
    unset DATABASE_OWNER_URL
    ```
+
+   A database that already has 0001 and 0002 needs 0003 (photo limits and worker-outage recovery)
+   **before** code that requires it is deployed: the API refuses to start on an older schema. Run
+   **Actions → Database migration** with `plan`, then `apply` (or the same two commands locally).
 
    `bootstrap` creates `neuralcanvas_migrator` and `neuralcanvas_app`, generates the app role's
    password without printing it, and writes the app's **pooled** connection string to
@@ -161,7 +165,8 @@ mode `600`.
 
 1. Open `https://<project-name>.vercel.app` (sign in to Vercel when asked). The notice explains
    that jobs wait for the workstation.
-2. **New job** → upload photos (at most 100 files, 50 MB each, 500 MB per job) → **Start**: the
+2. **New job** → upload photos (at least 6, from different directions; 50 MB each and 500 MB per
+   job; no fixed photo count — `limits.max_files_per_job` defaults to 2000) → **Start**: the
    job shows *queued*; the worker log shows `Claimed job_…`.
 3. Watch stages and logs; when *completed*, open the viewer and download GLB/OBJ/PLY.
 4. Record Render's bandwidth meter (Render dashboard → workspace **Billing / Usage**):

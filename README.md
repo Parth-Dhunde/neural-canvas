@@ -74,7 +74,7 @@ Each job is a folder under `jobs/<job_id>/`. Stage state (status, progress, star
 
 | # | Stage | What happens | Main output |
 |---|---|---|---|
-| 1 | **Upload** | Images are validated (JPG/PNG, max 50 MB and 40 MP each, max 100 files per request) and thumbnails are generated. | `uploaded_images/` |
+| 1 | **Upload** | Images are validated (JPG/PNG, max 50 MB and 40 MP each; sent in batches, `MAX_UPLOAD_FILES_PER_REQUEST` = 100 per request, no limit per job) and thumbnails are generated. A run needs at least `MIN_RECONSTRUCTION_PHOTOS` (6) photos before camera estimation. | `uploaded_images/` |
 | 2 | **Background removal** | rembg produces an RGBA cut-out for each image. | `masked_images/` |
 | 3 | **Camera estimation** | COLMAP `feature_extractor` → `exhaustive_matcher` → `mapper`; the best sparse model becomes `transforms.json`. Fails if fewer than `COLMAP_MIN_REGISTRATION_RATIO` of the images register. | `camera/transforms/transforms.json` |
 | 4 | **Reconstruction** | Instant-NGP `scripts/run.py --scene … --n_steps … --save_snapshot …`. Final loss, steps/s, checkpoint count and peak VRAM are recorded. | `instant_ngp/snapshot.msgpack`, `training.log` |
@@ -169,7 +169,9 @@ Everything below is implemented and covered by automated tests that use embedded
 
 - Logical storage quota: 6 GiB. Each object is charged `D × max(n, 1)` while pending and `D × n` afterwards (`n` = upload attempts not yet released); unexplained objects found by periodic bucket scans are added on top. Reservations are released only after a listing confirms the objects are gone, and an attempt whose outcome is unclear keeps its reservation until reconciliation proves it safe. This is an application-enforced logical quota under stated assumptions about B2 (a write that finishes very late is detected and deleted by the next scan), **not a provider-guaranteed physical limit**.
 - Render bandwidth: an application budget of 3.5 GiB per month (database maximum 4 GiB), reserved before each transfer. The owner records Render's dashboard meter with an admin command; transfers stop when the meter reaches 4.5 GB. The application's count is an estimate; Render's meter is authoritative.
-- Limits: 50 MB per image, 100 images and 500 MB of originals per job, 200 MB of outputs per job; at most 2 concurrent uploads and 512 MiB of temporary disk on Render.
+- Limits: 50 MB per image and 500 MB of originals per job (the practical bound on photo count: about 100 typical phone photos), at least 6 photos to start (`limits.min_files_per_job`), a configurable photo count (`limits.max_files_per_job`, default 2000), 200 MB of outputs per job; at most 2 concurrent uploads and 512 MiB of temporary disk on Render.
+- Queue: one job runs on the GPU at a time; the others wait in submission order. The dashboard and the header show a job's position, the jobs ahead of it, whether the workstation is online and, once a few jobs have completed, an approximate wait (`GET /api/jobs/{id}/queue`, which reports only the caller's own position and counts).
+- Outages: if the GPU worker stops responding, its job goes back to the queue ("waiting for the workstation") instead of failing, up to `limits.max_lease_expiries` (10) times, and resumes from its completed stages when that workstation picks it up again. A worker cut off from the API keeps its running stage and its lease until the API gives the job away; it retries with backoff and never claims new work while the API is unreachable.
 
 **Cloud mode differences from local mode:** pausing, running single stages and hardware telemetry are local-only; masked images are not stored in the cloud; previews show the originals.
 
