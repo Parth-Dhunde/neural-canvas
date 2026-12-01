@@ -46,6 +46,9 @@ EXPECTED_APP_FUNCTIONS = frozenset(
         "register_instance",
     }
 )
+# Functions added by later migrations: the app role must be able to execute each one once its
+# migration has created it (and only then, so the check also holds while older ones apply).
+LATER_APP_FUNCTIONS = {"retry_job": "0003"}
 
 
 class MigrationError(RuntimeError):
@@ -214,9 +217,18 @@ def postconditions(conn: psycopg.Connection) -> None:
                   AND has_function_privilege('neuralcanvas_app', p.oid, 'EXECUTE')"""
         ).fetchall()
     }
-    if executable and executable != EXPECTED_APP_FUNCTIONS:
-        extra = sorted(executable - EXPECTED_APP_FUNCTIONS)
-        missing = sorted(EXPECTED_APP_FUNCTIONS - executable)
+    present = {
+        row[0]
+        for row in conn.execute(
+            """SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'neuralcanvas_private' AND p.proname = ANY(%s)""",
+            (list(LATER_APP_FUNCTIONS),),
+        ).fetchall()
+    }
+    expected = EXPECTED_APP_FUNCTIONS | present
+    if executable and executable != expected:
+        extra = sorted(executable - expected)
+        missing = sorted(expected - executable)
         raise MigrationError(f"postcondition: app function grants differ (extra={extra}, missing={missing})")
 
 

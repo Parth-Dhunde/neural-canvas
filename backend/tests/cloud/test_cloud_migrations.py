@@ -43,8 +43,9 @@ def snapshot(conn) -> list[tuple[str, str]]:
 
 
 def test_rollback_restores_exact_privileges_and_cycles(blank_db):
-    """Up then down (0002, then 0001) restores every privilege entry, grantors included,
-    and the default-privilege rows; repeated twice. The runner's bookkeeping schema stays."""
+    """Up then down (newest first: 0003, 0002, 0001) restores every privilege entry, grantors
+    included, and the default-privilege rows; repeated twice. The runner's bookkeeping schema
+    stays."""
     with blank_db.owner() as conn:
         before = [r for r in snapshot(conn) if r != ("schemas", "neuralcanvas_meta")]
         migrations = {m.version: m for m in load_migrations()}
@@ -52,6 +53,7 @@ def test_rollback_restores_exact_privileges_and_cycles(blank_db):
             migrate(blank_db.owner_url)
             after_up = snapshot(conn)
             assert ("schemas", "neuralcanvas") in after_up and after_up != before
+            rollback_one(conn, migrations["0003"])
             rollback_one(conn, migrations["0002"])
             rollback_one(conn, migrations["0001"])
             after_down = [r for r in snapshot(conn) if r != ("schemas", "neuralcanvas_meta")]
@@ -62,6 +64,7 @@ def test_rollback_of_0001_refuses_when_data_exists(migrated_db):
     with migrated_db.owner() as conn:
         conn.execute("INSERT INTO neuralcanvas.jobs (id, name, engine, max_attempts) VALUES ('job_000001','x','Instant-NGP',2)")
         migrations = {m.version: m for m in load_migrations()}
+        rollback_one(conn, migrations["0003"])
         rollback_one(conn, migrations["0002"])
         with pytest.raises(psycopg.Error, match="still holds data"):
             rollback_one(conn, migrations["0001"])
@@ -152,8 +155,8 @@ def test_edited_migration_is_refused(blank_db, tmp_path):
 def test_contract_migration_needs_soaked_code(migrated_db, tmp_path):
     copy = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copy)
-    (copy / "0003_drop_something.sql").write_text(
-        "-- version: 0003\n-- kind: contract\n-- requires_code_min: 2.0.0\nSELECT 1;\n"
+    (copy / "0004_drop_something.sql").write_text(
+        "-- version: 0004\n-- kind: contract\n-- requires_code_min: 2.0.0\nSELECT 1;\n"
     )
     with migrated_db.owner() as conn:
         conn.execute("INSERT INTO neuralcanvas.app_instances (instance_id, code_version) VALUES ('old', '1.0.0')")
@@ -164,7 +167,7 @@ def test_contract_migration_needs_soaked_code(migrated_db, tmp_path):
         with pytest.raises(MigrationError, match="7 days"):
             migrate(migrated_db.owner_url, directory=copy)
         conn.execute("UPDATE neuralcanvas.app_instances SET started_at = now() - interval '8 days'")
-        assert migrate(migrated_db.owner_url, directory=copy) == ["0003"]
+        assert migrate(migrated_db.owner_url, directory=copy) == ["0004"]
 
 
 def test_pooled_url_is_refused():
@@ -174,4 +177,26 @@ def test_pooled_url_is_refused():
 
 
 def test_migrations_are_expand_only_so_far():
-    assert [(m.version, m.kind) for m in load_migrations()] == [("0001", "expand"), ("0002", "expand")]
+    assert [(m.version, m.kind) for m in load_migrations()] == [
+        ("0001", "expand"), ("0002", "expand"), ("0003", "expand")]
+
+
+def test_0003_upgrades_an_existing_0002_database_with_jobs(blank_db, tmp_path):
+    """Production path: a database at 0002 that already holds jobs gets 0003 applied."""
+    old = tmp_path / "old"
+    old.mkdir()
+    for path in MIGRATIONS_DIR.glob("000[12]_*.sql"):
+        shutil.copy(path, old / path.name)
+    assert migrate(blank_db.owner_url, directory=old) == ["0001", "0002"]
+    with blank_db.owner() as conn:
+        conn.execute("INSERT INTO neuralcanvas.jobs (id, name, engine, max_attempts, status, queued_at) "
+                     "VALUES ('job_000001', 'kept', 'Instant-NGP', 2, 'queued', now())")
+        assert conn.execute("SELECT max_files_per_job FROM neuralcanvas.limits").fetchone() == (100,)
+    assert migrate(blank_db.owner_url) == ["0003"]
+    with blank_db.owner() as conn:
+        assert conn.execute("SELECT name, status, lease_expiries FROM neuralcanvas.jobs").fetchone() == ("kept", "queued", 0)
+        assert conn.execute("SELECT min_files_per_job, max_files_per_job, max_lease_expiries "
+                            "FROM neuralcanvas.limits").fetchone() == (6, 2000, 10)
+    with blank_db.app() as conn:
+        assert conn.execute("SELECT has_function_privilege('neuralcanvas_private.retry_job(text)', 'EXECUTE')").fetchone() == (True,)
+    assert migrate(blank_db.owner_url) == []  # idempotent

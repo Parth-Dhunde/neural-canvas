@@ -18,7 +18,7 @@ from psycopg_pool import ConnectionPool
 # SQLSTATE → (HTTP status, message shown to the user)
 ERRORS: dict[str, tuple[int, str]] = {
     "NC000": (400, "The request was invalid."),
-    "NC001": (409, "This job already has the maximum number of images."),
+    "NC001": (409, "This job already has the maximum number of photos allowed per job."),
     "NC002": (413, "This job's uploads would exceed the per-job size limit."),
     "NC004": (507, "The cloud storage quota is full. Delete jobs to free space."),
     "NC011": (429, "The monthly cloud transfer budget is used up. Uploads and processing resume next month."),
@@ -36,6 +36,8 @@ ERRORS: dict[str, tuple[int, str]] = {
     "NC033": (409, "Upload at least one image before starting."),
     "NC034": (409, "Some uploads have not finished. Retry or remove them before starting."),
     "NC035": (409, "Not every output has been uploaded yet."),
+    "NC036": (409, "Add more photos before starting: a reconstruction needs at least the minimum number of photos from different directions."),
+    "NC037": (409, "Only a failed or cancelled job can be retried."),
     "NC040": (401, "The transfer token is invalid, used or expired."),
     "NC041": (409, "This file can no longer be uploaded."),
     "NC050": (409, "The upload attempt is not in the expected state."),

@@ -188,7 +188,7 @@ async def owner_prepare_job(stack) -> str:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=stack["asgi"]), base_url="http://cloud",
                                  headers=owner_headers()) as client:
         job_id = (await client.post("/api/jobs", json={"name": "Cup", "engine": "Instant-NGP"})).json()["id"]
-        files = {"a.jpg": jpeg(3000, 1), "b.jpg": jpeg(3500, 2)}
+        files = {f"{c}.jpg": jpeg(3000 + 100 * i, i + 1) for i, c in enumerate("abcdef")}
         grants = (await client.post(f"/api/cloud/jobs/{job_id}/uploads", json={"files": [
             {"name": n, "size": len(d), "sha256": sha(d), "content_type": "image/jpeg"} for n, d in files.items()]})).json()
         for item in grants["uploads"]:
@@ -216,7 +216,7 @@ def test_worker_completes_a_job_end_to_end(stack):
         api = make_api(stack)
         worker = CloudWorker(api, bridge, local_backend_url=None, min_free_bytes=0, heartbeat_seconds=0.05, log_ship_seconds=0.05)
         await worker.run(once=True)
-        assert bridge.ingested == ["a.jpg", "b.jpg"]
+        assert bridge.ingested == [f"{c}.jpg" for c in "abcdef"]
         job = (await owner_get(stack, f"/api/jobs/{job_id}")).json()
         assert job["status"] == "completed"
         redirect = await owner_get(stack, f"/api/jobs/{job_id}/exports/cleaned/glb")

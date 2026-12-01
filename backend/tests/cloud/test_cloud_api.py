@@ -100,11 +100,11 @@ def test_token_route_matrix(cloud):
 
 def test_full_cloud_job_flow(cloud, tmp_path):
     job_id = create_job(cloud)
-    files = {"a.jpg": jpeg(5000, 1), "b.jpg": jpeg(6000, 2)}
+    files = {f"{c}.jpg": jpeg(5000 + 1000 * i, i + 1) for i, c in enumerate("abcdef")}  # the minimum of six
     for result in upload_images(cloud, job_id, files):
         assert result["status"] == 201 and result["body"]["status"] == "committed"
     job = cloud.get(f"/api/jobs/{job_id}", headers=owner_headers()).json()
-    assert job["image_count"] == 2 and job["image_filenames"] == ["a.jpg", "b.jpg"]
+    assert job["image_count"] == 6 and job["image_filenames"] == sorted(files)
     assert job["stages"][0]["status"] == "completed"
 
     # An image request redirects to a short-lived, version-pinned B2 URL
@@ -120,7 +120,7 @@ def test_full_cloud_job_flow(cloud, tmp_path):
                                                   "backend": {"ready": True}}}}, headers=worker_headers()).status_code == 200
     claim = cloud.post("/api/worker/v1/claim", json={"worker_id": "gpu1"}, headers=worker_headers()).json()
     lease = claim["lease_token"]
-    assert claim["job_id"] == job_id and len(claim["inputs"]) == 2
+    assert claim["job_id"] == job_id and len(claim["inputs"]) == 6
     assert all("versionId=" in i["url"] and "ttl=900" in i["url"] for i in claim["inputs"])
     assert cloud.post("/api/worker/v1/claim", json={"worker_id": "gpu1"}, headers=worker_headers()).status_code == 204
     hb = cloud.post(f"/api/worker/v1/jobs/{job_id}/heartbeat", json={"lease_token": lease,
@@ -169,7 +169,7 @@ def test_full_cloud_job_flow(cloud, tmp_path):
     summary = cloud.get("/api/dashboard/summary", headers=owner_headers()).json()
     assert summary["jobs"]["completed_total"] == 1
     usage = cloud.get("/api/cloud/usage", headers=owner_headers()).json()
-    assert usage["storage"]["logical_bytes"] == 5000 + 6000 + len(glb)
+    assert usage["storage"]["logical_bytes"] == sum(map(len, files.values())) + len(glb)
 
     # Delete: disappears from the list at once; storage is released by the reconciler
     assert cloud.delete(f"/api/jobs/{job_id}", headers=owner_headers()).status_code == 204

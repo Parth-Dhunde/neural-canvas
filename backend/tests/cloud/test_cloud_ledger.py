@@ -23,6 +23,9 @@ def env(migrated_db):
     db.open()
     store = FakeObjectStore()
     owner = migrated_db.owner()
+    # These tests exercise the storage and lease ledger with one or two tiny files; the photo
+    # minimum (default 6) has its own tests in test_cloud_capture_and_recovery.py.
+    owner.execute("UPDATE neuralcanvas.limits SET min_files_per_job = 1")
     yield db, store, owner, Reconciler(db, store)
     owner.close()
     db.close()
