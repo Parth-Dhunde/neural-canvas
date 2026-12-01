@@ -44,7 +44,7 @@ export interface SelectionReport {
   duplicates: number;
   inaccessible: string[];
   emptyFolders: string[];
-  /** Images left out because the selection exceeds the per-upload file limit. */
+  /** Images left out because the job would exceed the backend's per-job photo limit. */
   overLimit: number;
   truncated: boolean;
   totalBytes: number;
@@ -232,7 +232,7 @@ function folderQualifiedName(relativePath: string): string {
 /**
  * Merge new candidates into an existing selection: keep supported images under the size limit,
  * drop exact duplicates (same path, size and modification time), give each image a unique
- * upload name, and cap the list at `maxFiles`.
+ * upload name, and stop at `maxFiles` (the backend's per-job limit; Infinity when it sets none).
  */
 export function buildSelection(
   existing: SelectionReport,
@@ -300,6 +300,18 @@ export function buildSelection(
   return report;
 }
 
+/** The selection without one image (identified by its unique upload name). */
+export function removeFromSelection(report: SelectionReport, uploadName: string): SelectionReport {
+  const removed = report.images.find((image) => image.uploadName === uploadName);
+  if (!removed) return report;
+  return {
+    ...report,
+    images: report.images.filter((image) => image !== removed),
+    totalBytes: report.totalBytes - removed.file.size,
+    overLimit: 0,
+  };
+}
+
 /** Files to upload, renamed where needed so names stay unique (File contents are not copied). */
 export function filesForUpload(report: SelectionReport): File[] {
   return report.images.map(({ file, uploadName }) =>
@@ -329,7 +341,8 @@ export function selectionNotes(report: SelectionReport, maxFiles: number): strin
     notes.push(`${report.emptyFolders.length} empty folder(s): ${list(report.emptyFolders)}`);
   if (report.overLimit)
     notes.push(
-      `${report.overLimit} more image(s) were not added: one upload takes at most ${maxFiles} images.`,
+      `${report.overLimit} more image(s) were not added: this job can hold at most ${maxFiles} ` +
+        "photos (a limit set by the backend).",
     );
   if (report.truncated)
     notes.push(

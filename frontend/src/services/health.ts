@@ -50,6 +50,7 @@ export function offlineHealth(baseUrl: string): BackendHealth {
     status: "disconnected",
     url: baseUrl,
     lastHeartbeat: null,
+    offlineCause: "backend-unreachable",
     apiVersion: null,
     endpoints: [...API_ENDPOINTS],
     system: mapSystemHealth(null, false),

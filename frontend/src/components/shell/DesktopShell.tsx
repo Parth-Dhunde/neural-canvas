@@ -3,8 +3,9 @@ import { useRouterState } from "@tanstack/react-router";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { Terminal } from "./Terminal";
-import { BackendOfflineBanner, CloudUsageBanner } from "./BackendNotices";
+import { BackendOfflineBanner, CloudUsageBanner, WorkerOfflineBanner } from "./BackendNotices";
 import { useBackendHealth } from "@/hooks/useBackendHealth";
+import { useBackendRules, useWorkerStatus } from "@/hooks/useBackendRules";
 import { usePersistedSettings } from "@/hooks/usePersistedSettings";
 import { useJobsSync } from "@/hooks/useJobsSync";
 import { usePipelineActivity } from "@/hooks/usePipelineActivity";
@@ -26,6 +27,8 @@ const COPYRIGHT_YEAR = 2026;
 export function DesktopShell({ children }: { children: ReactNode }) {
   usePersistedSettings();
   useBackendHealth();
+  useBackendRules();
+  useWorkerStatus();
   useJobsSync();
   usePipelineActivity();
   const terminalOpen = useAppStore((s) => s.terminal.open);
@@ -56,6 +59,7 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         <Sidebar mobileOpen={navOpen} onClose={() => setNavOpen(false)} layout={sidebarLayout} />
         <div className="flex min-w-0 flex-1 flex-col">
           <BackendOfflineBanner />
+          <WorkerOfflineBanner />
           <CloudUsageBanner />
           <main className={cn("relative min-h-0 flex-1 overflow-auto", "nc-ambient nc-noise")}>
             {children}
@@ -93,7 +97,7 @@ function StatusBar({
   return (
     // Below sm the credit wraps onto a second line instead of being clipped; from sm up the
     // bar keeps its single 24px row.
-    <footer className="hairline-t nc-topbar nc-chrome nc-chrome-footer flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 overflow-hidden px-3 py-1 text-[10px] tracking-widest whitespace-nowrap text-subtle uppercase sm:h-6 sm:flex-nowrap sm:py-0">
+    <footer className="nc-safe-x nc-safe-footer hairline-t nc-topbar nc-chrome nc-chrome-footer flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 overflow-hidden px-3 py-1 text-[10px] tracking-widest whitespace-nowrap text-subtle uppercase sm:h-6 sm:flex-nowrap sm:py-0">
       <div className="flex min-w-0 items-center gap-4">
         <span className="flex items-center gap-1.5">
           <span

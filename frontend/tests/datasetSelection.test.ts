@@ -6,6 +6,7 @@ import {
   emptyReport,
   filesForUpload,
   MAX_DEPTH,
+  removeFromSelection,
   selectionNotes,
   traverseDirectoryHandle,
   traverseEntries,
@@ -14,7 +15,7 @@ import {
   type FileHandleLike,
   type TraversalResult,
 } from "@/lib/datasetSelection";
-import { chunkUploadFiles, validateUploadFiles } from "@/lib/uploadLimits";
+import { checkJobBudget, chunkUploadFiles, validateUploadFiles } from "@/lib/uploadLimits";
 
 const img = (name: string, size = 1000, lastModified = 1) =>
   new File([new Uint8Array(size)], name, {
@@ -271,7 +272,7 @@ test("deeply nested datasets are read to depth, and a depth bomb is cut off safe
   assert.equal(cut.candidates.length, 0);
 });
 
-test("large datasets are capped at the per-upload limit with a note", () => {
+test("a backend per-job limit stops the selection with a note that names it", () => {
   const candidates = Array.from({ length: 120 }, (_, i) => ({
     file: img(`f${i}.jpg`, 10, i),
     relativePath: `set/f${i}.jpg`,
@@ -283,7 +284,73 @@ test("large datasets are capped at the per-upload limit with a note", () => {
   );
   assert.equal(report.images.length, 100);
   assert.equal(report.overLimit, 20);
-  assert.match(selectionNotes(report, 100).join(" "), /at most 100 images/);
+  assert.match(
+    selectionNotes(report, 100).join(" "),
+    /at most 100 photos \(a limit set by the backend\)/,
+  );
+});
+
+test("without a backend limit there is no cap: 1000 photos are all selected", () => {
+  const candidates = Array.from({ length: 1000 }, (_, i) => ({
+    file: img(`f${i}.jpg`, 10, i),
+    relativePath: `set/f${i}.jpg`,
+  }));
+  const report = buildSelection(
+    emptyReport(),
+    { candidates, inaccessible: [], emptyFolders: [], truncated: false } as TraversalResult,
+    Infinity,
+  );
+  assert.equal(report.images.length, 1000);
+  assert.equal(report.overLimit, 0);
+  assert.equal(validateUploadFiles(report.images.map((i) => i.file)).accepted.length, 1000);
+  assert.equal(chunkUploadFiles(report.images.map((i) => i.file)).length, 50); // batches of 20
+});
+
+test("selections accumulate across picks and single photos can be removed", () => {
+  const pick = (names: string[]) =>
+    ({
+      candidates: names.map((n, i) => ({ file: img(n, 100 + i, i), relativePath: n })),
+      inaccessible: [],
+      emptyFolders: [],
+      truncated: false,
+    }) as TraversalResult;
+  let report = buildSelection(emptyReport(), pick(["a.jpg", "b.jpg"]), Infinity);
+  report = buildSelection(report, pick(["c.jpg"]), Infinity); // a second gallery pick
+  // Phones may name every camera capture "image.jpg": both are kept, under unique names.
+  report = buildSelection(report, pick(["image.jpg"]), Infinity);
+  report = buildSelection(
+    report,
+    { ...pick([]), candidates: [{ file: img("image.jpg", 555, 99), relativePath: "image.jpg" }] },
+    Infinity,
+  );
+  assert.deepEqual(
+    report.images.map((i) => i.uploadName),
+    ["a.jpg", "b.jpg", "c.jpg", "image.jpg", "image_2.jpg"],
+  );
+  const without = removeFromSelection(report, "b.jpg");
+  assert.deepEqual(
+    without.images.map((i) => i.uploadName),
+    ["a.jpg", "c.jpg", "image.jpg", "image_2.jpg"],
+  );
+  assert.equal(without.totalBytes, report.totalBytes - 101);
+  assert.equal(removeFromSelection(without, "missing.jpg"), without);
+});
+
+test("the per-job budget check names the limit that would be exceeded", () => {
+  const files = Array.from({ length: 10 }, () => ({ size: 30 * 1024 * 1024 }));
+  assert.equal(checkJobBudget(files, { maxPhotosPerJob: null, maxJobBytes: null }), null);
+  assert.match(
+    checkJobBudget(files, { maxPhotosPerJob: 12, maxJobBytes: null }, 5) ?? "",
+    /at most 12 photos .* would have 15\. Remove 3/,
+  );
+  assert.match(
+    checkJobBudget(files, { maxPhotosPerJob: null, maxJobBytes: 200 * 1024 * 1024 }) ?? "",
+    /at most 200 MB; these would make 300 MB/,
+  );
+  assert.equal(
+    checkJobBudget(files, { maxPhotosPerJob: 2000, maxJobBytes: 500 * 1024 * 1024 }),
+    null,
+  );
 });
 
 test("existing upload validation and batching are unchanged", () => {

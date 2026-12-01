@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { engineOption, isSubmittableEngine } from "@/lib/engines";
 import { mapExecutionFromApi, mapPipelineFromApi } from "@/lib/mapPipeline";
 import { canStartPipeline, findNextRunnableStage, pipelineForJob } from "@/lib/pipeline";
-import { chunkUploadFiles, validateUploadFiles } from "@/lib/uploadLimits";
+import { checkJobBudget, chunkUploadFiles, validateUploadFiles } from "@/lib/uploadLimits";
+import { startBlockedByPhotos } from "@/lib/photoRules";
 import {
   createJob,
   deleteJobs,
@@ -21,7 +22,9 @@ import type { BackendConnectionStatus, Job, LogEntry, PipelineStep } from "@/typ
 export function backendUnavailableReasonFor(status: BackendConnectionStatus): string | null {
   if (status === "connected") return null;
   if (status === "connecting") return "Checking the backend connection — try again in a moment.";
-  return "The local backend is offline, so this action is unavailable.";
+  return CLOUD_MODE
+    ? "The NeuralCanvas API cannot be reached right now, so this action is unavailable."
+    : "The local backend is offline, so this action is unavailable.";
 }
 
 /** Same as `backendUnavailableReasonFor`, for the live store state (actions, not rendering). */
@@ -253,11 +256,22 @@ export async function uploadImagesForCurrentJob(files: File[]): Promise<void> {
     return;
   }
 
+  const { photoRules } = useAppStore.getState();
+  const overBudget = checkJobBudget(validation.accepted, photoRules, currentJob.imageCount ?? 0);
+  if (overBudget) {
+    setUpload({ status: "error", progress: 0, error: overBudget });
+    appendLine({ level: "error", msg: overBudget });
+    toast.error("Too many or too large photos for one job", { description: overBudget });
+    return;
+  }
+
   const batches = chunkUploadFiles(validation.accepted);
   const totalBytes = validation.accepted.reduce((sum, file) => sum + file.size, 0);
+  const total = validation.accepted.length;
   let uploadedBytes = 0;
+  let uploaded = 0;
 
-  setUpload({ status: "uploading", progress: 0, error: null });
+  setUpload({ status: "uploading", progress: 0, error: null, total, uploaded: 0, failed: 0 });
   appendLine({ level: "info", msg: `Receiving ${validation.accepted.length} image(s)...` });
   appendLine({ level: "info", msg: "Validating..." });
 
@@ -278,10 +292,12 @@ export async function uploadImagesForCurrentJob(files: File[]): Promise<void> {
         },
       );
       uploadedBytes += batchBytes;
+      uploaded += batch.length;
       setUpload({
         status: "uploading",
         progress: totalBytes > 0 ? Math.round((uploadedBytes / totalBytes) * 100) : 100,
         error: null,
+        uploaded,
       });
     }
 
@@ -293,16 +309,32 @@ export async function uploadImagesForCurrentJob(files: File[]): Promise<void> {
       await refreshCurrentJobPipeline(refreshed);
     }
 
-    setUpload({ status: "success", progress: 100, error: null });
-    appendLine({ level: "ok", msg: "Upload complete." });
+    setUpload({ status: "success", progress: 100, error: null, uploaded: total, failed: 0 });
+    appendLine({ level: "ok", msg: `Upload complete: ${total} photo(s).` });
     lastResult?.uploaded.forEach((name) => {
       appendLine({ level: "info", msg: `Saved: ${name}` });
     });
   } catch (error) {
     const message = errorMessage(error);
-    setUpload({ status: "error", progress: 0, error: message });
+    // Batches already sent stay on the job; refresh so the photo count is the server's.
+    const refreshed = await getJob(currentJob.id, settings.backendUrl).catch(() => null);
+    if (refreshed) {
+      replaceJobInStore(refreshed);
+      await refreshCurrentJobPipeline(refreshed).catch(() => undefined);
+    }
+    const summary =
+      uploaded > 0
+        ? `${uploaded} of ${total} photo(s) were uploaded before the error; upload the rest again. `
+        : "";
+    setUpload({
+      status: "error",
+      progress: 0,
+      error: summary + message,
+      uploaded,
+      failed: total - uploaded,
+    });
     appendLine({ level: "error", msg: `Upload failed: ${message}` });
-    toast.error("Upload failed", { description: message });
+    toast.error("Upload failed", { description: summary + message });
   }
 }
 
@@ -314,6 +346,16 @@ export async function startPipelineForCurrentJob(): Promise<void> {
 
   if (!currentJob) {
     appendLine({ level: "error", msg: "Create a job before starting the pipeline." });
+    return;
+  }
+
+  const tooFew = startBlockedByPhotos(
+    currentJob.imageCount ?? 0,
+    useAppStore.getState().photoRules.minPhotos,
+  );
+  if (tooFew) {
+    appendLine({ level: "error", msg: tooFew });
+    toast.error("Not enough photos", { description: tooFew });
     return;
   }
 

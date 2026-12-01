@@ -13,19 +13,29 @@ import type {
   HardwareInfo,
   Job,
   LogEntry,
+  PhotoRules,
   LogStreamState,
   PipelineExecution,
   PipelineStep,
   TerminalState,
   UploadState,
   ViewerState,
+  WorkerStatus,
 } from "@/types";
+import { DEFAULT_MIN_PHOTOS } from "@/lib/photoRules";
+import { MAX_UPLOAD_FILE_BYTES } from "@/lib/uploadLimits";
 
 interface AppStore {
   // Backend
   backendHealth: BackendHealth;
   setBackendStatus: (status: BackendConnectionStatus) => void;
   setBackendHealth: (health: Partial<BackendHealth>) => void;
+
+  // Photo rules (from the backend) and, in cloud mode, the GPU worker's status
+  photoRules: PhotoRules;
+  setPhotoRules: (rules: Partial<PhotoRules>) => void;
+  worker: WorkerStatus;
+  setWorker: (worker: Partial<WorkerStatus>) => void;
 
   // Engine
   selectedEngine: EngineId;
@@ -99,6 +109,23 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setBackendStatus: (status) => set((s) => ({ backendHealth: { ...s.backendHealth, status } })),
   setBackendHealth: (health) => set((s) => ({ backendHealth: { ...s.backendHealth, ...health } })),
 
+  photoRules: {
+    minPhotos: DEFAULT_MIN_PHOTOS,
+    maxPhotosPerJob: null,
+    maxJobBytes: null,
+    maxFileBytes: MAX_UPLOAD_FILE_BYTES,
+  },
+  setPhotoRules: (rules) => set((s) => ({ photoRules: { ...s.photoRules, ...rules } })),
+  worker: {
+    known: false,
+    online: false,
+    lastSeen: null,
+    queuedJobs: 0,
+    runningJobs: 0,
+    checkedAt: null,
+  },
+  setWorker: (worker) => set((s) => ({ worker: { ...s.worker, ...worker } })),
+
   selectedEngine: "Instant-NGP",
   setSelectedEngine: (engine) => set({ selectedEngine: engine }),
 
@@ -151,7 +178,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     error: null,
   },
   setUpload: (upload) => set((s) => ({ upload: { ...s.upload, ...upload } })),
-  resetUpload: () => set({ upload: { status: "idle", progress: 0, error: null } }),
+  resetUpload: () =>
+    set({ upload: { status: "idle", progress: 0, error: null, total: 0, uploaded: 0, failed: 0 } }),
 
   hardware: INITIAL_HARDWARE,
   setHardware: (hardware) => set({ hardware }),

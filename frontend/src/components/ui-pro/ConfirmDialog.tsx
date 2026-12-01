@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { ButtonPro } from "./Panel";
 
 /**
- * Modal confirmation for destructive actions. Escape and the backdrop cancel (unless busy);
- * focus starts on Cancel and is kept inside the dialog.
+ * Modal confirmation (destructive by default; `confirmVariant="warm"` for starting work).
+ * Escape and the backdrop cancel (unless busy); focus starts on Cancel and is kept inside the
+ * dialog. On small screens the dialog fits the viewport (safe areas included) and scrolls.
  */
 export function ConfirmDialog({
   open,
@@ -16,6 +17,7 @@ export function ConfirmDialog({
   error,
   onConfirm,
   onCancel,
+  confirmVariant = "danger",
 }: {
   open: boolean;
   title: string;
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   error?: string | null;
   onConfirm: () => void;
   onCancel: () => void;
+  confirmVariant?: "danger" | "warm";
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -65,7 +68,7 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+      className="nc-safe-area fixed inset-0 z-[200] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
@@ -78,14 +81,17 @@ export function ConfirmDialog({
         aria-describedby={bodyId}
         aria-busy={busy || undefined}
         onKeyDown={onKeyDown}
-        className="panel w-full max-w-md select-text shadow-2xl"
+        className="panel flex max-h-full w-full max-w-md select-text flex-col shadow-2xl"
       >
         <div className="hairline-b nc-panel-header px-4 py-2.5">
           <h2 id={titleId} className="text-[14px] font-semibold text-ivory">
             {title}
           </h2>
         </div>
-        <div id={bodyId} className="space-y-3 px-4 py-4 text-[12.5px] text-muted-foreground">
+        <div
+          id={bodyId}
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-[12.5px] text-muted-foreground"
+        >
           {children}
           {error && (
             <p
@@ -96,11 +102,11 @@ export function ConfirmDialog({
             </p>
           )}
         </div>
-        <div className="hairline-t flex justify-end gap-2 px-4 py-3">
+        <div className="hairline-t flex flex-wrap justify-end gap-2 px-4 py-3">
           <ButtonPro ref={cancelRef} variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </ButtonPro>
-          <ButtonPro variant="danger" onClick={onConfirm} loading={busy}>
+          <ButtonPro variant={confirmVariant} onClick={onConfirm} loading={busy}>
             {busy ? busyLabel : confirmLabel}
           </ButtonPro>
         </div>

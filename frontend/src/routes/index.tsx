@@ -11,6 +11,9 @@ import { ConfirmDialog } from "@/components/ui-pro/ConfirmDialog";
 import { LocalBackendNotice } from "@/components/shell/BackendNotices";
 import { EnginePicker } from "@/components/shell/EnginePicker";
 import { DatasetDropzone } from "@/components/upload/DatasetDropzone";
+import { JobStatusNotice } from "@/components/pipeline/JobStatusNotice";
+import { CLOUD_MODE } from "@/lib/cloudMode";
+import { startBlockedByPhotos } from "@/lib/photoRules";
 import {
   backendUnavailableReasonFor,
   cancelCurrentPipeline,
@@ -56,6 +59,9 @@ export const Route = createFileRoute("/")({
 function Dashboard() {
   useHardwareTelemetry(true);
   const [starting, setStarting] = useState(false);
+  /** Which start button asked for confirmation (both run the same pipeline). */
+  const [confirmStart, setConfirmStart] = useState<null | "header" | "panel">(null);
+  const minPhotos = useAppStore((s) => s.photoRules.minPhotos);
   const [control, setControl] = useState<"pause" | "cancel" | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const backendStatus = useAppStore((s) => s.backendHealth.status);
@@ -89,6 +95,12 @@ function Dashboard() {
   const pipelineComplete =
     pipeline.length > 0 && pipeline.every((step) => step.status === "completed");
   const failedStep = pipeline.find((step) => step.status === "failed");
+  // Same rule as the backend: the minimum applies until camera estimation has completed.
+  const photoBlock =
+    currentJob && pipeline[2]?.status !== "completed"
+      ? startBlockedByPhotos(imageCount, minPhotos)
+      : null;
+  const startReason = offlineReason ?? photoBlock;
 
   function terminalTime(): string {
     const d = new Date();
@@ -110,9 +122,9 @@ function Dashboard() {
       return;
     }
 
-    if ((currentJob.imageCount ?? 0) <= 0) {
-      logTerminal("error", "Upload at least one image before starting reconstruction.");
-      toast.error("No images uploaded");
+    if (photoBlock) {
+      logTerminal("error", photoBlock, currentJob.id);
+      toast.error("Not enough photos", { description: photoBlock });
       return;
     }
 
@@ -184,9 +196,9 @@ function Dashboard() {
             </Link>
             <ButtonPro
               variant="warm"
-              onClick={() => void handleStartReconstruction()}
+              onClick={() => setConfirmStart("header")}
               loading={starting}
-              reason={offlineReason}
+              reason={startReason}
               disabled={
                 !currentJob || upload.status === "uploading" || pipelineRunning || pipelineComplete
               }
@@ -220,7 +232,9 @@ function Dashboard() {
                     : "No active job"}
               </span>
               {upload.status === "uploading" && (
-                <span className="mono text-[11px] text-bronze">Uploading {upload.progress}%</span>
+                <span className="mono text-[11px] text-bronze">
+                  Uploading {upload.uploaded ?? 0}/{upload.total ?? 0} · {upload.progress}%
+                </span>
               )}
               {upload.status === "success" && (
                 <span className="mono text-[11px] text-success">Uploaded</span>
@@ -235,6 +249,7 @@ function Dashboard() {
             blockedReason={offlineReason}
             uploading={upload.status === "uploading"}
             hasJob={Boolean(currentJob)}
+            existingCount={imageCount}
             onUpload={handleUpload}
           >
             <EnginePicker />
@@ -277,7 +292,30 @@ function Dashboard() {
           )}
 
           {upload.status === "error" && upload.error && (
-            <div className="mt-3 mono text-[11px] text-destructive">{upload.error}</div>
+            <div className="mt-3 mono text-[11px] text-destructive" role="alert">
+              {upload.error}
+            </div>
+          )}
+
+          {currentJob && photoBlock && imageCount > 0 && (
+            <p className="mt-3 text-[11.5px] leading-relaxed text-warning" role="status">
+              {photoBlock}
+            </p>
+          )}
+          {currentJob && !photoBlock && imageCount > 0 && !pipelineRunning && !pipelineComplete && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="mono text-[11.5px] text-success">
+                {imageCount} photos on {currentJob.id} · ready to reconstruct
+              </span>
+              <ButtonPro
+                size="sm"
+                variant="warm"
+                reason={offlineReason}
+                onClick={() => setConfirmStart("header")}
+              >
+                <Play className="h-3 w-3" /> Start reconstruction
+              </ButtonPro>
+            </div>
           )}
 
           {previewUrls.length > 0 && (
@@ -349,9 +387,9 @@ function Dashboard() {
               <ButtonPro
                 size="sm"
                 variant="bronze"
-                reason={offlineReason}
+                reason={startReason}
                 disabled={!pipelineReady || pipelineRunning || pipelineComplete}
-                onClick={() => void startPipelineForCurrentJob()}
+                onClick={() => setConfirmStart("panel")}
                 title="Runs every remaining stage in order"
               >
                 {pipelineComplete
@@ -388,6 +426,19 @@ function Dashboard() {
             </div>
           }
         >
+          <JobStatusNotice
+            job={currentJob}
+            failedStage={
+              failedStep && !pipelineRunning
+                ? {
+                    id: failedStep.id,
+                    name: failedStep.name,
+                    message: execution?.lastError ?? currentJob?.lastError ?? null,
+                  }
+                : null
+            }
+            className="mb-3"
+          />
           <Pipeline />
         </Panel>
 
@@ -445,9 +496,9 @@ function Dashboard() {
               }
             />
           ) : (
-            <div className="overflow-x-auto">
-              <div className="min-w-[720px]">
-                <div className="hairline-b grid grid-cols-[80px_1fr_140px_120px_1fr_80px_28px] gap-3 bg-surface/60 px-4 py-2 text-[10px] uppercase tracking-widest text-subtle">
+            <div className="md:overflow-x-auto">
+              <div className="md:min-w-[720px]">
+                <div className="hairline-b hidden grid-cols-[80px_1fr_140px_120px_1fr_80px_28px] gap-3 md:grid bg-surface/60 px-4 py-2 text-[10px] uppercase tracking-widest text-subtle">
                   <span>ID</span>
                   <span>Name</span>
                   <span>Engine</span>
@@ -473,13 +524,18 @@ function Dashboard() {
                         void openExistingJob(j.id);
                       }
                     }}
-                    className="hairline-b grid cursor-pointer grid-cols-[80px_1fr_140px_120px_1fr_80px_28px] items-center gap-3 px-4 py-2.5 text-[12px] hover:bg-surface-2/60"
+                    className="hairline-b grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-2.5 text-[12px] hover:bg-surface-2/60 pointer-coarse:min-h-14 md:grid-cols-[80px_1fr_140px_120px_1fr_80px_28px]"
                   >
-                    <span className="mono text-bronze">{j.id}</span>
-                    <span className="truncate text-ivory">{j.name}</span>
-                    <span className="mono text-muted-foreground">{j.engine}</span>
+                    <span className="mono hidden text-bronze md:inline">{j.id}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-ivory">{j.name}</span>
+                      <span className="mono block text-[10px] text-subtle md:hidden">
+                        {j.id} · {j.imageCount ?? 0} photos · {j.progress}%
+                      </span>
+                    </span>
+                    <span className="mono hidden text-muted-foreground md:inline">{j.engine}</span>
                     <StatusBadge status={j.status} />
-                    <div className="flex items-center gap-2">
+                    <div className="hidden items-center gap-2 md:flex">
                       <ProgressBar
                         value={j.progress}
                         tone={
@@ -495,7 +551,9 @@ function Dashboard() {
                         {j.progress}%
                       </span>
                     </div>
-                    <span className="mono text-muted-foreground">{j.duration ?? "—"}</span>
+                    <span className="mono hidden text-muted-foreground md:inline">
+                      {j.duration ?? "—"}
+                    </span>
                     <ChevronRight aria-hidden className="h-3.5 w-3.5 text-subtle" />
                   </div>
                 ))}
@@ -503,6 +561,35 @@ function Dashboard() {
             </div>
           )}
         </Panel>
+
+        <ConfirmDialog
+          open={confirmStart !== null}
+          title={`Start reconstruction for ${currentJob?.id ?? "this job"}?`}
+          confirmLabel="Start"
+          confirmVariant="warm"
+          onCancel={() => setConfirmStart(null)}
+          onConfirm={() => {
+            const which = confirmStart;
+            setConfirmStart(null);
+            if (which === "panel") void startPipelineForCurrentJob();
+            else void handleStartReconstruction();
+          }}
+        >
+          <p>
+            {imageCount} photo{imageCount === 1 ? "" : "s"} will be reconstructed
+            {failedStep ? `, continuing from stage ${failedStep.id}` : ""}. Completed stages are not
+            run again.
+          </p>
+          <p>
+            {CLOUD_MODE
+              ? "The job joins the queue and runs on the GPU workstation as soon as it is online; you can close this page meanwhile."
+              : "Processing runs on this computer's GPU and can take a while."}
+          </p>
+          <p className="text-subtle">
+            Results depend on overlapping photos from different directions; meeting the minimum does
+            not guarantee a good model.
+          </p>
+        </ConfirmDialog>
 
         <ConfirmDialog
           open={confirmCancel}

@@ -96,6 +96,8 @@ export interface Job {
   imageCount?: number;
   uploadedAt?: string | null;
   imageFilenames?: string[];
+  /** Cloud mode only: queue and worker state from the cloud API. */
+  cloud?: CloudJobState;
   /** Job-relative Stage 5 GLB path, when a mesh has been generated. */
   meshPath?: string | null;
   /** Stage 6 outcome: "succeeded" | "failed" | null when cleanup has not run. */
@@ -108,6 +110,15 @@ export interface Job {
   outputs: MeshInfo[];
   metrics: Metric[];
   previewMesh?: MeshInfo;
+}
+
+export interface CloudJobState {
+  /** The GPU worker stopped responding during this job; it is queued and resumes later. */
+  waitingForWorker: boolean;
+  workerDisconnects: number;
+  /** While running: when the worker's lease runs out unless it checks in again. */
+  leaseExpiresAt: string | null;
+  attempt: number;
 }
 
 export interface PipelineStep {
@@ -156,6 +167,10 @@ export interface BackendHealth {
   status: BackendConnectionStatus;
   url: string;
   lastHeartbeat: string | null;
+  /** Last successful contact; kept while disconnected so the UI can say when it was. */
+  lastConnectedAt?: string | null;
+  /** While disconnected: the browser itself is offline, or the backend cannot be reached. */
+  offlineCause?: "browser-offline" | "backend-unreachable" | null;
   apiVersion: string | null;
   endpoints: string[];
   system?: SystemHealthSummary;
@@ -197,4 +212,29 @@ export interface UploadState {
   status: UploadStatus;
   progress: number;
   error: string | null;
+  /** Photos in the current upload, how many reached the backend, and how many failed. */
+  total?: number;
+  uploaded?: number;
+  failed?: number;
+}
+
+/** Photo rules reported by the backend (cloud capabilities or local /api/system/config). */
+export interface PhotoRules {
+  minPhotos: number;
+  /** Per-job photo count limit, or null when the backend sets none. */
+  maxPhotosPerJob: number | null;
+  /** Per-job upload size limit in bytes, or null when the backend sets none. */
+  maxJobBytes: number | null;
+  maxFileBytes: number;
+}
+
+/** Cloud mode: whether the GPU workstation is in contact with the cloud API. */
+export interface WorkerStatus {
+  /** False until the first successful check. */
+  known: boolean;
+  online: boolean;
+  lastSeen: string | null;
+  queuedJobs: number;
+  runningJobs: number;
+  checkedAt: string | null;
 }

@@ -11,8 +11,18 @@ export interface TrainingMetricsApi {
   source?: string | null;
 }
 
+/** Cloud API only: queue and worker state overlaid on the job view. */
+export interface CloudJobApi {
+  status?: string;
+  attempt?: number;
+  waiting_for_worker?: boolean;
+  worker_disconnects?: number;
+  lease_expires_at?: string | null;
+}
+
 export interface JobApiResponse {
   id: string;
+  cloud?: CloudJobApi;
   name: string;
   engine: string;
   job_type?: string;
@@ -96,6 +106,14 @@ export function mapJobFromApi(api: JobApiResponse): Job {
     imageCount: api.image_count ?? 0,
     uploadedAt: api.uploaded_at ?? null,
     imageFilenames: api.image_filenames ?? [],
+    cloud: api.cloud
+      ? {
+          waitingForWorker: Boolean(api.cloud.waiting_for_worker),
+          workerDisconnects: api.cloud.worker_disconnects ?? 0,
+          leaseExpiresAt: api.cloud.lease_expires_at ?? null,
+          attempt: api.cloud.attempt ?? 0,
+        }
+      : undefined,
     meshPath: api.mesh_path ?? null,
     meshCleanupStatus: api.mesh_cleanup?.status ?? null,
     vertexCount: api.vertex_count ?? 0,
