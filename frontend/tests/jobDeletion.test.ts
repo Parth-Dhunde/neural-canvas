@@ -1,6 +1,6 @@
 // Job deletion from the UI: store updates for single, bulk, refused and failed deletions.
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { deleteJobsById } from "../src/lib/jobActions.ts";
 import { BackendUnreachableError, onBackendUnreachable } from "../src/services/api.ts";
 import { useAppStore } from "../src/store/useAppStore.ts";
@@ -27,6 +27,22 @@ let bulkResults: { job_id: string; status: string; detail: string | null }[] = [
 let failNetwork = false;
 let failStatus: number | null = null;
 
+// deleteJobsById ends with a fire-and-forget refreshJobList(); the list it fetches below is empty,
+// so its setJobs([]) would land in whichever test runs next. Each successful GET /api/jobs
+// registers a promise that settles when that refresh writes the job list, and afterEach awaits
+// them so no refresh outlives the test that started it.
+let pendingRefreshes: Promise<void>[] = [];
+
+function jobListWritten(): Promise<void> {
+  return new Promise((resolve) => {
+    const unsubscribe = useAppStore.subscribe((next, prev) => {
+      if (next.jobs === prev.jobs) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
 globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
   const url = String(input);
   const method = init?.method ?? "GET";
@@ -44,7 +60,10 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
       deleted: bulkResults.filter((r) => r.status === "deleted").length,
     });
   }
-  if (url.endsWith("/api/jobs")) return json(200, { jobs: [], total: 0 });
+  if (url.endsWith("/api/jobs")) {
+    pendingRefreshes.push(jobListWritten());
+    return json(200, { jobs: [], total: 0 });
+  }
   if (url.includes("/pipeline")) return json(404, { detail: "nope" });
   return json(404, { detail: "unexpected" });
 }) as typeof fetch;
@@ -59,6 +78,12 @@ beforeEach(() => {
   s.setJobs([job("job_000001"), job("job_000002", "failed"), job("job_000003", "waiting")]);
   s.setCurrentJob(useAppStore.getState().jobs[0]);
   s.setViewer({ selectedJobId: "job_000001" });
+});
+
+afterEach(async () => {
+  const settling = pendingRefreshes;
+  pendingRefreshes = [];
+  await Promise.all(settling);
 });
 
 test("single deletion removes the job from every view and moves the active job", async () => {
