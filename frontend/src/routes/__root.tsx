@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 
@@ -37,9 +38,11 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  // The router types a thrown value as `unknown`: anything can be thrown, not only an Error.
+  const message = error instanceof Error ? error.message : "";
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -47,7 +50,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <div className="label-caps mb-3">Fatal Exception</div>
         <h1 className="mono text-2xl text-ivory">Session halted</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {error.message || "An unexpected error occurred while rendering the workspace."}
+          {message || "An unexpected error occurred while rendering the workspace."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
