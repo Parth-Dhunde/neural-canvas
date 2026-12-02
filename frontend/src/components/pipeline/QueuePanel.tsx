@@ -11,6 +11,7 @@ export function QueuePanel({ className }: { className?: string }) {
   const queue = useAppStore((s) => s.queue);
   const backendStatus = useAppStore((s) => s.backendHealth.status);
   const offlineCause = useAppStore((s) => s.backendHealth.offlineCause);
+  const worker = useAppStore((s) => s.worker);
   if (!CLOUD_MODE || !job || job.status !== "queued") return null;
   const display = describeQueue({ job, queue, backendStatus, offlineCause, cloudMode: true });
   const updated = queue && queue.jobId === job.id ? clockTime(queue.checkedAt) : null;
@@ -34,6 +35,14 @@ export function QueuePanel({ className }: { className?: string }) {
               {line}
             </p>
           ))}
+          {worker.known && (worker.state === "error" || worker.state === "waiting") && (
+            <p className={worker.state === "error" ? "text-destructive" : "text-warning"}>
+              {worker.state === "error"
+                ? "The workstation reported a problem: "
+                : "The workstation is busy: "}
+              {worker.message ?? "it is not taking jobs right now."} Your job keeps its place.
+            </p>
+          )}
           {display.estimate && <p className="text-ivory">{display.estimate}</p>}
           {updated && (
             <p className="mono text-[10.5px] text-subtle">

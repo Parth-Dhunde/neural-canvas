@@ -17,6 +17,7 @@ import { openExistingJob } from "@/lib/jobActions";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, sidebarWidthForKey } from "@/lib/sidebarLayout";
 import type { SidebarLayout } from "@/hooks/useSidebarLayout";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import { useHardwareView } from "@/hooks/useHardwareView";
 import { useAppStore } from "@/store/useAppStore";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +56,7 @@ export function Sidebar({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const jobs = useAppStore((s) => s.jobs);
-  const hardware = useAppStore((s) => s.hardware);
+  const hardware = useHardwareView().summary;
   const recentJobs = jobs.slice(0, 3);
   const asideRef = useRef<HTMLElement>(null);
 

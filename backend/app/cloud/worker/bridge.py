@@ -106,10 +106,15 @@ class LocalBridge:
         return await self._json("GET", f"/api/jobs/{job_id}/logs", params={"after": after, "limit": 500})
 
     async def system_view(self) -> dict:
-        return {
+        view = {
             "engines": await self._json("GET", "/api/system/engines"),
             "config": await self._json("GET", "/api/system/config"),
         }
+        try:  # GPU, driver, CUDA and memory as the local API reports them (no paths)
+            view["hardware"] = strip_paths(await self._json("GET", "/api/hardware"))
+        except RuntimeError:
+            view["hardware"] = None
+        return view
 
     async def download_export(self, job_id: str, variant: str, fmt: str, destination: Path) -> None:
         async with self._client.stream("GET", f"/api/jobs/{job_id}/exports/{variant}/{fmt}") as response:

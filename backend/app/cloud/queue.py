@@ -19,7 +19,11 @@ from typing import Any
 from app.cloud.db import Database
 
 SNAPSHOT_TTL_SECONDS = 5.0
-WORKER_ONLINE_WINDOW_SECONDS = 120
+# The worker contacts the API at least every 30 s: claim polls while idle (runner.POLL_SECONDS),
+# heartbeats while running (runner.HEARTBEAT_SECONDS) and hello refreshes while waiting
+# (runner.HELLO_REFRESH_SECONDS). Four missed contacts mean it is offline.
+WORKER_CONTACT_INTERVAL_SECONDS = 30
+WORKER_ONLINE_WINDOW_SECONDS = 4 * WORKER_CONTACT_INTERVAL_SECONDS
 # Estimates need this many recent completed runs, and use at most HISTORY_LIMIT of them.
 MIN_HISTORY = 3
 HISTORY_LIMIT = 20

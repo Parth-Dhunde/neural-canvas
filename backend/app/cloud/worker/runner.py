@@ -50,6 +50,11 @@ INTERRUPTED_MARKER = ".cloud-interrupted"  # the lease was lost mid-run; resumab
 RETRY_BASE_SECONDS = 2.0
 RETRY_CAP_SECONDS = 60.0  # longest wait between retries while a job is running
 IDLE_RETRY_CAP_SECONDS = 300.0  # longest wait between reconnection attempts while idle
+# While waiting without claiming (local GPU busy, budget blocked, disk full) the worker says so
+# with a hello at least this often, so the API keeps it online (its window is 4 × 30 s).
+HELLO_REFRESH_SECONDS = 30
+# Hardware telemetry and the worker's state are re-sent at least this often, or on a change.
+TELEMETRY_REFRESH_SECONDS = 300
 EXPORT_TYPES = {"glb": "model/gltf-binary", "obj": "model/obj", "ply": "application/octet-stream"}
 
 
@@ -271,6 +276,36 @@ class CloudWorker:
         self.retry_cap_seconds = retry_cap_seconds
         self.idle_retry_cap_seconds = idle_retry_cap_seconds
         self.api_down_since: float | None = None
+        self._reported: tuple[str, str | None] | None = None
+        self._reported_at = float("-inf")
+
+    # ------------------------------------------------------------------ status reports
+    async def _system_view(self) -> dict:
+        try:
+            return dict(await self.bridge.system_view())
+        except Exception:  # a broken local probe must not stop the worker
+            logger.exception("could not read the local system view")
+            return {}
+
+    async def report(self, state: str = "ok", message: str | None = None, *, touch: bool = False) -> None:
+        """Tell the API how this workstation is (existing hello route; system_view is free-form).
+
+        The full view (engines, config, hardware and ``worker_state``) is sent when the state
+        changes or every TELEMETRY_REFRESH_SECONDS. With ``touch`` an unchanged state still sends
+        a light hello, which only refreshes last_seen. ``state`` is ok, waiting or error; error
+        means the worker cannot take jobs for a reason it states.
+        """
+        key = (state, message)
+        full = key != self._reported or time.monotonic() - self._reported_at >= TELEMETRY_REFRESH_SECONDS
+        if not full and not touch:
+            return
+        view = None
+        if full:
+            view = await self._system_view()
+            view["worker_state"] = {"status": state, "message": message}
+        await self.api.hello(view)
+        if full:
+            self._reported, self._reported_at = key, time.monotonic()
 
     # ------------------------------------------------------------------ connectivity
     def _backoff(self, *, idle: bool = False) -> Backoff:
@@ -305,8 +340,7 @@ class CloudWorker:
 
     # ------------------------------------------------------------------ main loop
     async def run(self, *, forever: bool = False, once: bool = False) -> None:
-        system_view = await self.bridge.system_view()
-        await self._retrying("hello", lambda: self.api.hello(system_view))
+        await self._retrying("hello", lambda: self.report("ok"))
         self.apply_retention()
         if await self.resume_leased_jobs() and once:
             return
@@ -317,7 +351,14 @@ class CloudWorker:
                 handled = await self.poll_once()
             except BudgetBlocked as exc:
                 logger.warning("Cloud budget blocks new work: %s (retrying in 5 minutes)", exc)
-                await asyncio.sleep(BUDGET_BACKOFF_SECONDS)
+                waited = 0.0
+                while waited < BUDGET_BACKOFF_SECONDS:  # stay visibly online while waiting
+                    try:
+                        await self.report("waiting", "The cloud transfer budget blocks new jobs for now.", touch=True)
+                    except (ApiUnavailable, BudgetBlocked, RuntimeError):
+                        pass
+                    await asyncio.sleep(HELLO_REFRESH_SECONDS)
+                    waited += HELLO_REFRESH_SECONDS
                 continue
             except ApiUnavailable as exc:
                 # Claim nothing while the API is away; the idle timer restarts on reconnection.
@@ -342,8 +383,11 @@ class CloudWorker:
     async def poll_once(self) -> bool:
         if shutil.disk_usage(self.root).free < self.min_free_bytes:
             logger.warning("Less than 10 GB free on the worker disk; not claiming jobs.")
+            await self.report("error", "Less than 10 GB free on the workstation disk, so it is not taking jobs.",
+                              touch=True)
             return False
         await self.wait_for_local_gpu()
+        await self.report("ok")  # only when the state changed or telemetry is due
         claim = await self.api.claim()
         if claim is None:
             return False
@@ -401,7 +445,8 @@ class CloudWorker:
             if not busy:
                 return
             logger.info("A local job is using the GPU; waiting before claiming cloud work.")
-            await asyncio.sleep(30)
+            await self.report("waiting", "A local NeuralCanvas job is using the GPU; cloud jobs wait.", touch=True)
+            await asyncio.sleep(HELLO_REFRESH_SECONDS)
 
     # ------------------------------------------------------------------ one job
     @staticmethod
@@ -597,6 +642,10 @@ class CloudWorker:
                 self._api_down("heartbeat", exc)
             except Exception:
                 logger.exception("heartbeat failed (will retry)")
+            try:  # refresh hardware telemetry now and then while the job runs
+                await self.report("ok")
+            except (ApiUnavailable, BudgetBlocked, RuntimeError):
+                pass
             try:
                 await asyncio.wait_for(job.stopped.wait(), self.heartbeat_seconds)
             except asyncio.TimeoutError:

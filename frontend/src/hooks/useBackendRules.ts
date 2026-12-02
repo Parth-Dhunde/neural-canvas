@@ -69,6 +69,9 @@ export function useBackendRules() {
 
 interface WorkerApi {
   online: boolean;
+  state?: "online" | "waiting" | "offline" | "error";
+  message?: string | null;
+  hardware?: Record<string, string | null> | null;
   last_seen: string | null;
   queued_jobs: number;
   running_jobs: number;
@@ -100,6 +103,9 @@ export function useWorkerStatus() {
         store().setWorker({
           known: true,
           online: Boolean(data.online),
+          state: data.state ?? (data.online ? "online" : "offline"),
+          message: data.message ?? null,
+          hardware: data.online ? (data.hardware ?? null) : null,
           lastSeen: data.last_seen ?? null,
           queuedJobs: data.queued_jobs ?? 0,
           runningJobs: data.running_jobs ?? 0,

@@ -123,6 +123,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
   worker: {
     known: false,
     online: false,
+    state: "offline",
+    message: null,
+    hardware: null,
     lastSeen: null,
     queuedJobs: 0,
     runningJobs: 0,

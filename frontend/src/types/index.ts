@@ -265,6 +265,13 @@ export interface WorkerStatus {
   /** False until the first successful check. */
   known: boolean;
   online: boolean;
+  /** online (recent contact), waiting (online but not taking jobs, e.g. GPU busy locally),
+   * offline (stale or no contact), error (online and reporting a problem). */
+  state?: "online" | "waiting" | "offline" | "error";
+  /** The worker's own explanation for waiting or error. */
+  message?: string | null;
+  /** Hardware as reported by the workstation, only while it is online; null fields are missing. */
+  hardware?: Partial<Record<keyof HardwareInfo, string | null>> | null;
   lastSeen: string | null;
   queuedJobs: number;
   runningJobs: number;

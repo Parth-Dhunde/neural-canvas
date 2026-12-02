@@ -23,7 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from app.cloud import CODE_VERSION, views
 from app.cloud.db import CloudError, Database
 from app.cloud.storage import ObjectStore
-from app.cloud.queue import QueueCache, job_queue_view
+from app.cloud.queue import WORKER_ONLINE_WINDOW_SECONDS, QueueCache, job_queue_view
 from app.cloud.tokens import TRANSFER_PREFIX, matches_any, new_transfer_token, token_digest
 from app.cloud.transfer import CapacityError, ReceiveFailed, ReceiveRejected, TransferGate, receive_body
 from app.cloud.writer import execute_write
@@ -464,22 +464,45 @@ def _budget_json(row: dict) -> dict:
     return out
 
 
-# A worker polls for work every 30 s and heartbeats every 30 s while running a job.
-WORKER_ONLINE_WINDOW = "2 minutes"
+HARDWARE_FIELDS = ("status", "gpu", "driver", "cuda", "memory", "temperature")
+WORKER_STATES = ("ok", "waiting", "error")
+
+
+def _hardware(view: object) -> dict | None:
+    """The worker's reported hardware: known fields only, short strings, "N/A" as missing."""
+    if not isinstance(view, dict):
+        return None
+    out = {}
+    for key in HARDWARE_FIELDS:
+        value = view.get(key)
+        out[key] = value[:120] if isinstance(value, str) and value.strip() and value.strip() != "N/A" else None
+    return out if any(out.values()) else None
 
 
 @owner.get("/api/cloud/worker")
 async def worker_state(db: Database = Depends(get_db)) -> dict:
-    """Whether a GPU worker has been in contact recently (no identifiers beyond the count)."""
-    rows = await query(db, f"""SELECT max(last_seen) AS last_seen,
-                                      count(*) FILTER (WHERE last_seen > now() - interval '{WORKER_ONLINE_WINDOW}') AS online
-                                 FROM neuralcanvas.worker_status""")
+    """The GPU workstation as seen by the API: online (recent contact), offline (stale), or error
+    (online and reporting a problem that stops it taking work). Hardware is reported only while
+    the worker is online; no worker identifiers are returned."""
+    rows = await query(db, f"""SELECT last_seen,
+                                      last_seen > now() - interval '{WORKER_ONLINE_WINDOW_SECONDS} seconds' AS online,
+                                      system_view->'hardware' AS hardware, system_view->'worker_state' AS reported
+                                 FROM neuralcanvas.worker_status ORDER BY last_seen DESC LIMIT 1""")
     running = await query(db, "SELECT count(*) AS n FROM neuralcanvas.jobs WHERE status = 'running'")
     queued = await query(db, "SELECT count(*) AS n FROM neuralcanvas.jobs WHERE status = 'queued' AND delete_requested_at IS NULL")
-    last_seen = rows[0]["last_seen"]
+    latest = rows[0] if rows else {}
+    online = bool(latest.get("online"))
+    reported = latest.get("reported") if isinstance(latest.get("reported"), dict) else {}
+    status = reported.get("status") if reported.get("status") in WORKER_STATES else "ok"
+    message = reported.get("message") if isinstance(reported.get("message"), str) else None
+    last_seen = latest.get("last_seen")
     return {
-        "online": bool(rows[0]["online"]),
+        "online": online,
+        "state": ("error" if status == "error" else "waiting" if status == "waiting" else "online") if online else "offline",
+        "message": message[:200] if online and message else None,
         "last_seen": last_seen.isoformat() if last_seen else None,
+        "stale_after_seconds": WORKER_ONLINE_WINDOW_SECONDS,
+        "hardware": _hardware(latest.get("hardware")) if online else None,
         "running_jobs": int(running[0]["n"]),
         "queued_jobs": int(queued[0]["n"]),
     }
