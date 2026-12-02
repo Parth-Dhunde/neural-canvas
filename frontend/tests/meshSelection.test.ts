@@ -4,6 +4,8 @@ import { test } from "node:test";
 import {
   downloadLinks,
   effectiveViewerTab,
+  MASKED_IMAGES_CLOUD_MESSAGE,
+  viewerTabs,
   selectViewerMesh,
   viewableVariants,
   viewerJobs,
@@ -114,4 +116,60 @@ test("viewer lists jobs with images or a mesh", () => {
     viewerJobs(jobs).map((j) => j.id),
     ["a", "b"],
   );
+});
+
+test("cloud mode never offers or requests masked images", () => {
+  const done = { hasMesh: true, hasImages: true, backgroundRemovalDone: true };
+  const cloud = viewerTabs({ ...done, cloudMode: true });
+  const masked = cloud.find((t) => t.id === "masked")!;
+  assert.equal(masked.enabled, false);
+  assert.equal(masked.reason, MASKED_IMAGES_CLOUD_MESSAGE);
+  assert.equal(cloud.find((t) => t.id === "original")!.enabled, true); // originals still viewable
+  assert.equal(cloud.find((t) => t.id === "model")!.enabled, true);
+  // A "masked" choice remembered from before falls back to the originals, so the viewer only
+  // builds /images/original/ URLs and never asks the API for /images/masked/.
+  const both = job({ imageCount: 200, meshPath: "meshes/r/mesh.glb" });
+  assert.equal(effectiveViewerTab(both, "masked", { maskedSupported: false }), "original");
+  assert.equal(
+    effectiveViewerTab(job({ imageCount: 0, meshPath: "m" }), "masked", { maskedSupported: false }),
+    "model",
+  );
+});
+
+test("local mode keeps masked images once background removal has run", () => {
+  const local = viewerTabs({
+    hasMesh: false,
+    hasImages: true,
+    backgroundRemovalDone: true,
+    cloudMode: false,
+  });
+  assert.deepEqual(
+    local.map((t) => [t.id, t.enabled, t.reason]),
+    [
+      ["model", false, null],
+      ["original", true, null],
+      ["masked", true, null],
+    ],
+  );
+  const before = viewerTabs({
+    hasMesh: false,
+    hasImages: true,
+    backgroundRemovalDone: false,
+    cloudMode: false,
+  });
+  assert.equal(before.find((t) => t.id === "masked")!.enabled, false);
+  const both = job({ imageCount: 5, meshPath: "m/mesh.glb" });
+  assert.equal(effectiveViewerTab(both, "masked"), "masked"); // default: supported
+});
+
+test("cloud manifests: the viewer needs the links the API now adds", () => {
+  const withLinks = manifest(true);
+  const stripped = structuredClone(withLinks); // as stored for production job_000003
+  for (const v of Object.values(stripped.variants))
+    for (const f of Object.values(v.formats)) (f as { url?: string | null }).url = null;
+  assert.equal(selectViewerMesh(stripped), null); // the reported "no mesh yet"
+  assert.deepEqual(downloadLinks(stripped, "cleaned"), {});
+  assert.equal(selectViewerMesh(withLinks)?.variant, "cleaned");
+  assert.equal(selectViewerMesh(withLinks)?.url, "/api/jobs/job_1/exports/cleaned/glb");
+  assert.equal(downloadLinks(withLinks, "original").obj, "/api/jobs/job_1/exports/original/obj");
 });

@@ -13,11 +13,13 @@ import { useJobExports } from "@/hooks/useJobExports";
 import {
   downloadLinks,
   effectiveViewerTab,
+  viewerTabs,
   selectViewerMesh,
   viewerJobs,
 } from "@/lib/meshSelection";
 import { useAppStore } from "@/store/useAppStore";
-import type { PipelineStep, ViewerImageSource } from "@/types";
+import type { PipelineStep } from "@/types";
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import { cn } from "@/lib/utils";
 import { Layers, Sun, Aperture, Ruler } from "lucide-react";
 
@@ -44,7 +46,7 @@ function ViewerPage() {
   const listedJobs = viewerJobs(jobs);
   const selectedJob =
     listedJobs.find((j) => j.id === viewer.selectedJobId) ?? listedJobs[0] ?? null;
-  const tab = effectiveViewerTab(selectedJob, viewer.imageSource);
+  const tab = effectiveViewerTab(selectedJob, viewer.imageSource, { maskedSupported: !CLOUD_MODE });
   const imageSource = tab;
   const displayUrls =
     selectedJob && tab !== "model"
@@ -58,11 +60,8 @@ function ViewerPage() {
   const originalLinks = downloadLinks(exportsState.manifest, "original");
   const hasImages = (selectedJob?.imageCount ?? 0) > 0;
   const hasMesh = Boolean(selectedJob?.meshPath);
-  const tabs: { id: ViewerImageSource; label: string; enabled: boolean }[] = [
-    { id: "model", label: "3D Model", enabled: hasMesh },
-    { id: "original", label: "Original Images", enabled: hasImages },
-    { id: "masked", label: "Masked Images", enabled: hasImages && backgroundRemovalDone },
-  ];
+  const tabs = viewerTabs({ hasMesh, hasImages, backgroundRemovalDone, cloudMode: CLOUD_MODE });
+  const tabNote = tabs.find((t) => t.reason)?.reason ?? null;
 
   // Keyed on the id, not the job object: job polling replaces the object on every refresh,
   // and the pipeline only needs refetching when a different job is selected.
@@ -178,6 +177,7 @@ function ViewerPage() {
                   aria-selected={tab === t.id}
                   onClick={() => setViewer({ imageSource: t.id })}
                   disabled={!t.enabled}
+                  title={t.reason ?? undefined}
                   className={cn(
                     "mono rounded-sm px-2 py-0.5 text-[10px] uppercase tracking-widest transition-colors pointer-coarse:px-3 pointer-coarse:py-2",
                     tab === t.id
@@ -205,6 +205,11 @@ function ViewerPage() {
             ) : selectedJob && displayUrls.length > 0 ? (
               <div className="absolute inset-0 flex flex-col">
                 <div className="flex-1 overflow-y-auto p-4">
+                  {tabNote && (
+                    <p className="mono mb-3 text-[11px] text-subtle" role="note">
+                      {tabNote}
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
                     {displayUrls.map((url, index) => (
                       <div

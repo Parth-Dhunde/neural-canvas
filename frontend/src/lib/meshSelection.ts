@@ -66,10 +66,55 @@ export function viewerJobs(jobs: Job[]): Job[] {
 export function effectiveViewerTab(
   job: Job | null,
   requested: ViewerImageSource,
+  { maskedSupported = true }: { maskedSupported?: boolean } = {},
 ): ViewerImageSource {
   if (!job) return "model";
   const hasImages = (job.imageCount ?? 0) > 0;
+  // e.g. a "masked" choice remembered from local mode: never request what cloud mode lacks
+  if (requested === "masked" && !maskedSupported) return hasImages ? "original" : "model";
   if (requested === "model" && !job.meshPath && hasImages) return "original";
   if (requested !== "model" && !hasImages) return "model";
   return requested;
+}
+
+/** Cloud mode stores only the original photos (the API answers 404 for masked images). */
+export const MASKED_IMAGES_CLOUD_MESSAGE = "Masked images are not stored in cloud mode.";
+
+export interface ViewerTab {
+  id: ViewerImageSource;
+  label: string;
+  enabled: boolean;
+  /** Why the tab is disabled, when that is not obvious from the job's state. */
+  reason: string | null;
+}
+
+/** The viewer's tabs. Masked images are offered only where the backend stores them. */
+export function viewerTabs({
+  hasMesh,
+  hasImages,
+  backgroundRemovalDone,
+  cloudMode,
+}: {
+  hasMesh: boolean;
+  hasImages: boolean;
+  backgroundRemovalDone: boolean;
+  cloudMode: boolean;
+}): ViewerTab[] {
+  return [
+    { id: "model", label: "3D Model", enabled: hasMesh, reason: null },
+    { id: "original", label: "Original Images", enabled: hasImages, reason: null },
+    cloudMode
+      ? {
+          id: "masked",
+          label: "Masked Images",
+          enabled: false,
+          reason: MASKED_IMAGES_CLOUD_MESSAGE,
+        }
+      : {
+          id: "masked",
+          label: "Masked Images",
+          enabled: hasImages && backgroundRemovalDone,
+          reason: null,
+        },
+  ];
 }

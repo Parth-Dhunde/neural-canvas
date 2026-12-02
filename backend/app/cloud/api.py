@@ -376,7 +376,10 @@ async def mesh(job_id: str, db: Database = Depends(get_db), store: ObjectStore =
 
 @owner.get("/api/jobs/{job_id}/exports")
 async def exports(job_id: str, db: Database = Depends(get_db)) -> dict:
-    return views.exports_response(await _job_row(db, job_id))
+    row = await _job_row(db, job_id)
+    rows = await query(db, """SELECT role FROM neuralcanvas.objects
+                                WHERE job_id = %s AND kind = 'output' AND state = 'committed'""", (job_id,))
+    return views.exports_response(row, {r["role"] for r in rows})
 
 
 @owner.get("/api/jobs/{job_id}/exports/{variant}/{fmt}")

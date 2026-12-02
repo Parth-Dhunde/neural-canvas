@@ -7,6 +7,7 @@ and overlaid with the authoritative lifecycle fields from the database.
 
 from __future__ import annotations
 
+import copy
 import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -109,8 +110,53 @@ def empty_exports(job_id: str) -> dict[str, Any]:
             "variants": {"cleaned": dict(variant), "original": dict(variant)}}
 
 
-def exports_response(row: dict) -> dict[str, Any]:
-    return row.get("exports_view") or empty_exports(row["id"])
+EXPORT_VARIANTS = ("cleaned", "original")
+EXPORT_FORMATS = ("glb", "obj", "ply")
+
+
+def export_url(job_id: str, variant: str, fmt: str) -> str:
+    """The cloud API's own authenticated download route (GET /api/jobs/{id}/exports/{variant}/{fmt})."""
+    return f"/api/jobs/{job_id}/exports/{variant}/{fmt}"
+
+
+def exports_response(row: dict, committed_roles: set[str] | None = None) -> dict[str, Any]:
+    """The worker's export manifest, with download links that belong to this API.
+
+    The stored view never carries usable links: the worker drops every string starting with "/"
+    (to keep workstation paths private), which also removes the local API's link form. Links are
+    therefore rebuilt here on every response, so jobs stored with ``url: null`` work without a
+    migration, a worker update or a change to their record. A link is only given for a format the
+    manifest marks available and, when ``committed_roles`` is passed, whose file is committed in
+    storage (role ``export:{variant}:{fmt}``); anything else gets ``url: None``.
+    """
+    stored = row.get("exports_view")
+    if not stored:
+        return empty_exports(row["id"])
+    job_id = row["id"]
+    view = copy.deepcopy(stored)
+    view["job_id"] = job_id
+
+    def linked(variant: str, fmt: str, entry: Any) -> bool:
+        if not isinstance(entry, dict) or entry.get("available") is not True:
+            return False
+        return committed_roles is None or f"export:{variant}:{fmt}" in committed_roles
+
+    variants = view.get("variants") if isinstance(view.get("variants"), dict) else {}
+    for variant, data in variants.items():
+        formats = data.get("formats") if isinstance(data, dict) else None
+        if not isinstance(formats, dict):
+            continue
+        for fmt, entry in formats.items():
+            if not isinstance(entry, dict):
+                continue
+            entry["path"] = None
+            ok = variant in EXPORT_VARIANTS and fmt in EXPORT_FORMATS and linked(variant, fmt, entry)
+            entry["url"] = export_url(job_id, variant, fmt) if ok else None
+
+    preferred = view.get("preferred")
+    glb = ((variants.get(preferred) or {}).get("formats") or {}).get("glb") if preferred in EXPORT_VARIANTS else None
+    view["viewer_url"] = export_url(job_id, preferred, "glb") if glb and glb.get("url") else None
+    return view
 
 
 def preferred_glb(row: dict) -> str | None:

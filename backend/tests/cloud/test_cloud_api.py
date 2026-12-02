@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import uuid
 
@@ -236,3 +237,94 @@ def test_refuses_to_start_without_cloud_mode(tmp_path):
 
     with pytest.raises(CloudConfigError, match="CLOUD_MODE"):
         create_cloud_app(CloudSettings())
+
+
+# --------------------------------------------------------------------------- export links
+def _prod_like_exports_view(job_id: str) -> dict:
+    """What the worker really stores (as for production job_000003): strip_paths has turned every
+    "/..." string into None, so all urls and viewer_url are null while availability is intact."""
+    fmt = lambda size: {"available": True, "bytes": size, "path": None, "url": None}  # noqa: E731
+    return {"job_id": job_id, "preferred": "cleaned", "viewer_url": None,
+            "variants": {"cleaned": {"source": "stage6", "complete": True, "cleanup_id": "c1", "unavailable_reason": None,
+                                     "formats": {"glb": fmt(10), "obj": fmt(20), "ply": fmt(30)}},
+                         "original": {"source": "stage5", "complete": True,
+                                      "formats": {"glb": fmt(40), "obj": fmt(50), "ply": fmt(60)}}}}
+
+
+def test_exports_response_builds_api_links_for_stored_null_urls():
+    from app.cloud import views
+
+    stored = _prod_like_exports_view("job_000003")
+    row = {"id": "job_000003", "exports_view": stored}
+    snapshot = copy.deepcopy(stored)
+    every = {f"export:{v}:{f}" for v in ("cleaned", "original") for f in ("glb", "obj", "ply")}
+    view = views.exports_response(row, every)
+    for variant in ("cleaned", "original"):
+        for fmt in ("glb", "obj", "ply"):
+            entry = view["variants"][variant]["formats"][fmt]
+            assert entry["url"] == f"/api/jobs/job_000003/exports/{variant}/{fmt}"
+            assert entry["path"] is None and entry["available"] is True
+    assert view["preferred"] == "cleaned"
+    assert view["viewer_url"] == "/api/jobs/job_000003/exports/cleaned/glb"
+    assert stored == snapshot  # the stored record is never modified
+    assert views.exports_response(row)["viewer_url"] == view["viewer_url"]  # no storage check given
+
+
+def test_exports_response_never_fabricates_links():
+    from app.cloud import views
+
+    stored = _prod_like_exports_view("job_1")
+    stored["variants"]["cleaned"]["formats"]["obj"]["available"] = False
+    stored["variants"]["original"]["formats"]["ply"] = {"available": False, "bytes": None, "path": "/home/x/mesh.ply",
+                                                        "url": "/api/jobs/job_1/exports/original/ply"}
+    stored["variants"]["cleaned"]["formats"]["usdz"] = {"available": True, "url": None}  # no such API route
+    committed = {"export:cleaned:glb", "export:cleaned:ply", "export:original:obj"}  # original glb never uploaded
+    view = views.exports_response({"id": "job_1", "exports_view": stored}, committed)
+    cleaned, original = view["variants"]["cleaned"]["formats"], view["variants"]["original"]["formats"]
+    assert cleaned["glb"]["url"] and cleaned["ply"]["url"] and original["obj"]["url"]
+    assert cleaned["obj"]["url"] is None          # marked unavailable
+    assert original["ply"]["url"] is None and original["ply"]["path"] is None  # unavailable; path hidden
+    assert original["glb"]["url"] is None         # available on the workstation but not in storage
+    assert cleaned["usdz"]["url"] is None         # not a format the download route serves
+    assert view["viewer_url"] == "/api/jobs/job_1/exports/cleaned/glb"
+    # Preferred variant without a stored GLB: no viewer link
+    stored["preferred"] = "original"
+    assert views.exports_response({"id": "job_1", "exports_view": stored}, committed)["viewer_url"] is None
+    # No worker view yet: the empty response is unchanged
+    empty = views.exports_response({"id": "job_2", "exports_view": None}, set())
+    assert empty["viewer_url"] is None and empty["preferred"] is None
+
+
+def test_completed_job_with_null_urls_is_viewable_through_the_api(cloud):
+    job_id = create_job(cloud)
+    files = {f"{c}.jpg": jpeg(5000 + 1000 * i, i + 1) for i, c in enumerate("abcdef")}
+    for result in upload_images(cloud, job_id, files):
+        assert result["status"] == 201
+    assert cloud.post(f"/api/jobs/{job_id}/pipeline/start", headers=owner_headers()).status_code == 200
+    assert cloud.post("/api/worker/v1/hello", json={"worker_id": "gpu1", "version": CODE_VERSION},
+                      headers=worker_headers()).status_code == 200
+    lease = cloud.post("/api/worker/v1/claim", json={"worker_id": "gpu1"}, headers=worker_headers()).json()["lease_token"]
+    glb = b"glTF" + b"\x02" * 2000
+    out = cloud.post(f"/api/worker/v1/jobs/{job_id}/outputs", json={"lease_token": lease, "role": "export:cleaned:glb",
+                     "name": "mesh.glb", "content_type": "model/gltf-binary", "size": len(glb), "sha256": sha(glb)},
+                     headers=worker_headers()).json()
+    r = cloud.post("/api/transfer/upload", content=glb, headers={"Authorization": f"Bearer {out['token']}", "X-NC-Lease": lease})
+    assert r.status_code == 201, r.text
+    stored = _prod_like_exports_view(job_id)  # exactly what a real worker stores
+    done = cloud.post(f"/api/worker/v1/jobs/{job_id}/finish", json={"lease_token": lease, "outcome": "completed",
+                      "exports_view": stored, "job_view": {"status": "completed"}}, headers=worker_headers())
+    assert done.status_code == 200, done.text
+
+    view = cloud.get(f"/api/jobs/{job_id}/exports", headers=owner_headers()).json()
+    assert view["viewer_url"] == f"/api/jobs/{job_id}/exports/cleaned/glb"
+    assert view["variants"]["cleaned"]["formats"]["glb"]["url"] == view["viewer_url"]
+    # Only the uploaded file gets a link; the others are marked available but are not in storage.
+    assert view["variants"]["cleaned"]["formats"]["obj"]["url"] is None
+    assert view["variants"]["original"]["formats"]["glb"]["url"] is None
+    # The link resolves through the existing authenticated download route.
+    r = cloud.get(view["viewer_url"], headers=owner_headers(), follow_redirects=False)
+    assert r.status_code == 302 and "versionId=" in r.headers["location"]
+    assert cloud.get(view["viewer_url"], follow_redirects=False).status_code == 401  # owner only
+    r = cloud.get(f"/api/jobs/{job_id}/exports/original/glb", headers=owner_headers(), follow_redirects=False)
+    assert r.status_code == 404
+    assert cloud.get(f"/api/jobs/{job_id}/mesh", headers=owner_headers(), follow_redirects=False).status_code == 302
