@@ -61,6 +61,10 @@ jobs:
       - name: Pull production settings and environment
         run: npx --yes vercel@65.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
       - name: Build
+        env:
+          # Nitro detects GitHub Actions before Vercel, so name the preset explicitly (as CI does)
+          # to get the Build Output API in frontend/.vercel/output.
+          NITRO_PRESET: vercel
         run: npx --yes vercel@65.9.0 build --prod --token="$VERCEL_TOKEN"
       - name: Deploy the prebuilt output
         run: npx --yes vercel@65.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
