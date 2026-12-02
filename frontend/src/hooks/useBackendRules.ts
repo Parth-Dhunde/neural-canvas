@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { CLOUD_MODE } from "@/lib/cloudMode";
+import { createWorkerPoll, type WorkerApi } from "@/lib/workerPoll";
+import { getSystemEngines } from "@/services/system";
 import { apiFetch } from "@/services/api";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -67,16 +69,6 @@ export function useBackendRules() {
   }, [status, backendUrl]);
 }
 
-interface WorkerApi {
-  online: boolean;
-  state?: "online" | "waiting" | "offline" | "error";
-  message?: string | null;
-  hardware?: Record<string, string | null> | null;
-  last_seen: string | null;
-  queued_jobs: number;
-  running_jobs: number;
-}
-
 /**
  * Cloud mode: whether the GPU workstation is in contact with the API. Polled every 30 s while
  * the API is reachable and the tab is visible (one small request; the worker itself is never
@@ -95,26 +87,22 @@ export function useWorkerStatus() {
     }
     let timer: number | undefined;
     let disposed = false;
+    const poll = createWorkerPoll({
+      fetchWorker: () => apiFetch<WorkerApi>("/api/cloud/worker", { baseUrl: backendUrl }),
+      fetchEngines: () => getSystemEngines(backendUrl),
+      getWorker: () => store().worker,
+      getSystem: () => store().backendHealth.system,
+      setWorker: (worker) => store().setWorker(worker),
+      setSystem: (system) => store().setBackendHealth({ system }),
+    });
     const check = async () => {
       if (disposed || document.visibilityState === "hidden") return;
-      try {
-        const data = await apiFetch<WorkerApi>("/api/cloud/worker", { baseUrl: backendUrl });
-        if (disposed) return;
-        store().setWorker({
-          known: true,
-          online: Boolean(data.online),
-          state: data.state ?? (data.online ? "online" : "offline"),
-          message: data.message ?? null,
-          hardware: data.online ? (data.hardware ?? null) : null,
-          lastSeen: data.last_seen ?? null,
-          queuedJobs: data.queued_jobs ?? 0,
-          runningJobs: data.running_jobs ?? 0,
-          checkedAt: new Date().toISOString(),
-        });
-      } catch {
-        // An older API without the route, or a transient error: keep the last known state.
-      }
-      if (!disposed) timer = window.setTimeout(() => void check(), WORKER_POLL_MS);
+      // A tab that becomes visible mid-check joins the running check instead of starting a
+      // second one; whoever finishes last leaves exactly one timer.
+      await poll.check();
+      if (disposed) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void check(), WORKER_POLL_MS);
     };
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -126,6 +114,7 @@ export function useWorkerStatus() {
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       disposed = true;
+      poll.dispose();
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };

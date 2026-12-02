@@ -2,7 +2,12 @@
 // a healthy API with an offline workstation is "API connected" + "Waiting for workstation",
 // never "disconnected". Runtime-import free (pure) so it is unit-tested with node --test.
 
-import type { BackendConnectionStatus, HardwareInfo, WorkerStatus } from "@/types";
+import type {
+  BackendConnectionStatus,
+  HardwareInfo,
+  SystemHealthSummary,
+  WorkerStatus,
+} from "@/types";
 
 export type Tone = "ok" | "pending" | "error" | "neutral";
 
@@ -249,4 +254,47 @@ export function hardwareView(input: HardwareInput): HardwareView {
         ? { status: worker.message ?? "Workstation busy" }
         : {};
   return build(reported, "Not reported", overrides, `Reported by the GPU workstation${seen}.`);
+}
+
+// ---------------------------------------------------------------- engine readiness (cloud)
+
+/** The workstation is in contact and its reports (engines, hardware) are current. */
+export function workerReporting(worker: WorkerStatus): boolean {
+  if (!worker.known) return false;
+  const state = worker.state ?? (worker.online ? "online" : "offline");
+  return state === "online" || state === "waiting" || state === "error";
+}
+
+/**
+ * Whether to fetch /api/system/engines again after a worker-status poll: when the workstation
+ * has just come back (it was known to be offline), or when it is reporting but the engines on
+ * screen are still the "no workstation yet" fallback. The first poll after an API reconnect does
+ * not re-fetch if the reconnect already loaded real engine data (no duplicate request).
+ */
+export function shouldRefreshEngines(
+  previous: WorkerStatus,
+  next: WorkerStatus,
+  system: SystemHealthSummary | undefined,
+): boolean {
+  if (!workerReporting(next)) return false;
+  if (previous.known && !workerReporting(previous)) return true;
+  return !system || system.instantNgp === "waiting" || system.instantNgp === "disconnected";
+}
+
+/**
+ * Engine readiness to display. Cloud mode: nothing is known about the engines while the API is
+ * unreachable, and Instant-NGP is "waiting" while the workstation is not reporting (instead of a
+ * stale or fallback "missing"). Local mode is shown as reported.
+ */
+export function effectiveSystemHealth(
+  system: SystemHealthSummary | undefined,
+  worker: WorkerStatus,
+  apiStatus: BackendConnectionStatus,
+  cloudMode: boolean,
+): SystemHealthSummary | undefined {
+  if (!system || !cloudMode) return system;
+  if (apiStatus !== "connected") {
+    return { workspace: "disconnected", instantNgp: "disconnected", backend: "disconnected" };
+  }
+  return workerReporting(worker) ? system : { ...system, instantNgp: "waiting" };
 }

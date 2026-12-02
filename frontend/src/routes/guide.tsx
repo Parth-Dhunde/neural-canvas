@@ -16,9 +16,11 @@ import {
   Wrench,
   XCircle,
   Server,
+  Info,
 } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui-pro/Panel";
 import { LocalBackendNotice } from "@/components/shell/BackendNotices";
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import { OWNER_CONTACT_EMAIL, PIPELINE_STEP_NAMES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -38,11 +40,14 @@ export const Route = createFileRoute("/guide")({
 
 const SECTIONS = [
   { id: "what", label: "What NeuralCanvas does" },
-  { id: "availability", label: "When the backend is available" },
+  {
+    id: "availability",
+    label: CLOUD_MODE ? "Status: API and workstation" : "When the backend is available",
+  },
   { id: "nerf", label: "What is a NeRF?" },
   { id: "multiview", label: "How multi-view reconstruction works" },
   { id: "photos", label: "Taking good photos" },
-  { id: "upload", label: "Create a job and upload" },
+  { id: "upload", label: CLOUD_MODE ? "Upload, start and the queue" : "Create a job and upload" },
   { id: "stages", label: "The seven pipeline stages" },
   { id: "monitor", label: "Monitoring progress and logs" },
   { id: "stats", label: "Reading the statistics" },
@@ -51,6 +56,7 @@ const SECTIONS = [
   { id: "export", label: "Exporting GLB, OBJ and PLY" },
   { id: "troubleshooting", label: "Troubleshooting" },
   { id: "tips", label: "Tips for better results" },
+  { id: "limits", label: "Current limitations" },
 ] as const;
 
 function scrollToSection(id: string) {
@@ -108,12 +114,22 @@ function GuidePage() {
               mug, a sculpture), upload them, and the app works out where each photo was taken from,
               learns the object's shape and colour, and builds a 3D mesh from it.
             </p>
-            <p>
-              Everything runs on your own computer: the photos never leave it, and there are no paid
-              services involved. Reconstruction needs an NVIDIA GPU. On the RTX 2050 laptop GPU this
-              project was built on, training a 100-photo object took about 21 minutes; camera
-              estimation adds a few more minutes on the CPU.
-            </p>
+            {CLOUD_MODE ? (
+              <p>
+                This website and its server are always on, but the heavy work, the reconstruction
+                itself, runs on the project owner&apos;s own computer with an NVIDIA graphics card
+                (the <strong>GPU workstation</strong>). Your photos are stored privately online
+                until the workstation picks the job up. On its RTX 2050 laptop GPU, training a
+                100-photo object takes about 21 minutes; camera estimation adds a few more minutes.
+              </p>
+            ) : (
+              <p>
+                Everything runs on your own computer: the photos never leave it, and there are no
+                paid services involved. Reconstruction needs an NVIDIA GPU. On the RTX 2050 laptop
+                GPU this project was built on, training a 100-photo object took about 21 minutes;
+                camera estimation adds a few more minutes on the CPU.
+              </p>
+            )}
             <Callout tone="info" title="One mode today">
               NeuralCanvas currently has one workflow: <strong>photos → 3D model</strong>, using the
               Instant-NGP engine. A <strong>Text-to-3D</strong> engine is listed in the engine
@@ -122,40 +138,16 @@ function GuidePage() {
             </Callout>
           </Section>
 
-          <Section id="availability" icon={Server} title="When the backend is available">
-            <p>
-              NeuralCanvas has two parts. The <strong>website</strong> you are looking at runs in
-              your browser. The <strong>backend</strong> is the program that actually does the work:
-              it stores jobs, receives photos and runs the reconstruction on a graphics card. That
-              backend runs on the project owner&apos;s own laptop rather than on a server that is
-              always on.
-            </p>
-            <p>
-              So reconstruction only works while that laptop is switched on and the backend is
-              running. When it isn&apos;t, everything that needs it pauses: creating jobs, uploading
-              photos, running the pipeline, opening, viewing and deleting jobs, and the statistics.
-              Pages such as this Guide, Settings and the layout of the app keep working.
-            </p>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                The connection indicator in the top bar shows <strong>Connected</strong>,{" "}
-                <strong>Checking</strong> (a check is in progress or one check just failed) or{" "}
-                <strong>Disconnected</strong> (several checks in a row failed).
-              </li>
-              <li>
-                A single missed check is never treated as offline: the site retries a few times
-                first, and keeps checking in the background while the tab is open.
-              </li>
-              <li>
-                When the backend comes back, the indicator turns green and the controls re-enable on
-                their own. You don&apos;t need to reload the page.
-              </li>
-            </ul>
-            <Callout tone="info" title="Need the backend switched on?">
-              While the backend is offline, a notice at the top of the app shows how to reach the
-              project owner (<span className="select-text">{OWNER_CONTACT_EMAIL}</span>) if you need
-              it enabled for your work.
-            </Callout>
+          <Section
+            id="availability"
+            icon={Server}
+            title={
+              CLOUD_MODE
+                ? "Status: the API and the GPU workstation"
+                : "When the backend is available"
+            }
+          >
+            {CLOUD_MODE ? <CloudAvailability /> : <LocalAvailability />}
           </Section>
 
           <Section id="nerf" icon={Lightbulb} title="What is a NeRF?">
@@ -227,9 +219,21 @@ function GuidePage() {
                 ]}
               />
             </div>
+            <p>
+              <strong>On a phone</strong>, use <strong>Take photos</strong> to open the camera, or{" "}
+              <strong>Choose from gallery</strong>. A short checklist suggests six directions
+              (front, both sides, back, top and a low angle) and counts your photos. Photos you take
+              are kept in the browser until they are uploaded, so reloading the page does not lose
+              them.
+            </p>
             <Callout tone="info" title="File limits">
-              JPG, JPEG or PNG; up to 50 MB and 40 megapixels per image. PNGs with transparency are
-              accepted. Phone photos at normal resolution are fine.
+              At least 6 photos per job before reconstruction can start (more is better: six does
+              not guarantee a good model). JPG, JPEG or PNG; up to 50 MB and 40 megapixels per
+              image. PNGs with transparency are accepted.{" "}
+              {CLOUD_MODE && "Up to 500 MB of photos per job (about 100 typical phone photos). "}
+              HEIC/HEIF (the iPhone and Samsung &ldquo;high efficiency&rdquo; format), WebP and RAW
+              files are refused: switch the camera to JPEG (&ldquo;Most compatible&rdquo; on iPhone)
+              or convert them first.
             </Callout>
           </Section>
 
@@ -263,8 +267,25 @@ function GuidePage() {
                   <strong>Run remaining stages</strong> on the Pipeline panel). The stages then run
                   one after another without further input.
                 </>,
+                ...(CLOUD_MODE
+                  ? [
+                      <>
+                        The job joins the <strong>queue</strong>. The GPU workstation runs one job
+                        at a time, in the order they were started. The Queue panel and the header
+                        show your position, how many jobs are ahead and, once enough jobs have
+                        finished, a rough wait. You can close the page; the job keeps its place.
+                      </>,
+                    ]
+                  : []),
               ]}
             />
+            {CLOUD_MODE && (
+              <Callout tone="info" title="When the workstation is offline">
+                You can still create jobs, upload photos and press Start: the job waits in the queue
+                as <strong>Queued</strong> and starts automatically when the workstation comes
+                online. There is no wait estimate while it is offline.
+              </Callout>
+            )}
             <Screenshot name="ingest" alt="The Ingest panel with uploaded thumbnails" />
           </Section>
 
@@ -302,17 +323,31 @@ function GuidePage() {
               </li>
               <li>
                 A job's status is one of: <Badge>Waiting</Badge> (not finished, nothing running),{" "}
+                {CLOUD_MODE && (
+                  <>
+                    <Badge>Queued</Badge> (waiting for the GPU workstation),{" "}
+                  </>
+                )}
                 <Badge>Running</Badge>, <Badge>Completed</Badge> (all seven stages done) or{" "}
                 <Badge tone="destructive">Failed</Badge> (a stage stopped with an error; hover the
                 job to see it). These come from the saved pipeline state, so they stay correct after
                 a restart.
               </li>
             </ul>
-            <Callout tone="warning" title="Keep the backend running">
-              A run executes inside the backend process. Stopping or restarting the backend during a
-              run interrupts it; the job then shows <strong>Waiting</strong> and you can start it
-              again from the interrupted stage.
-            </Callout>
+            {CLOUD_MODE ? (
+              <Callout tone="info" title="If the workstation goes offline during a run">
+                The job is not marked as failed. It goes back to the queue, waiting for the
+                workstation, and continues from its completed stages when the workstation returns
+                (the stage that was interrupted starts again). <strong>Cancel</strong> stops a run;
+                pausing and running single stages are only available in local mode.
+              </Callout>
+            ) : (
+              <Callout tone="warning" title="Keep the backend running">
+                A run executes inside the backend process. Stopping or restarting the backend during
+                a run interrupts it; the job then shows <strong>Waiting</strong> and you can start
+                it again from the interrupted stage.
+              </Callout>
+            )}
             <Screenshot name="pipeline" alt="Pipeline panel with seven completed stages" />
           </Section>
 
@@ -358,6 +393,8 @@ function GuidePage() {
                   <strong>Original Images</strong> and <strong>Masked Images</strong> show your
                   photos before and after background removal. That is the quickest way to spot a
                   photo where part of the object was cut away.
+                  {CLOUD_MODE &&
+                    " Masked images are not stored online, so only the originals are shown here."}
                 </>,
               ]}
             />
@@ -378,8 +415,8 @@ function GuidePage() {
               The cleanup settings live in the backend configuration file (
               <span className="mono">backend/.env</span>, the{" "}
               <span className="mono">MESH_CLEANUP_*</span> values); they are not adjustable from the
-              web interface yet. To re-run cleanup after changing them, see the README section
-              “Using the application”.
+              web interface yet. Re-running cleanup on its own is a local-mode tool for the
+              workstation owner (see the README section “Using the application”).
             </p>
           </Section>
 
@@ -408,8 +445,7 @@ function GuidePage() {
               />
             </div>
             <p className="text-[12px] text-muted-foreground">
-              Models are coloured per vertex rather than with image textures. FBX, USDZ and STL
-              buttons are shown for the future but are not available.
+              Models are coloured per vertex rather than with image textures (no UV texture maps).
             </p>
           </Section>
 
@@ -476,9 +512,136 @@ function GuidePage() {
               </Link>
             </div>
           </Section>
+
+          <Section id="limits" icon={Info} title="Current limitations">
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                One workflow only: photos → 3D model with Instant-NGP. Text-to-3D and the Compare
+                page are listed as work in progress and cannot be used yet.
+              </li>
+              {CLOUD_MODE ? (
+                <>
+                  <li>
+                    Reconstruction only happens while the GPU workstation is online, one job at a
+                    time. Wait estimates are rough guides, not start times.
+                  </li>
+                  <li>
+                    After a quiet period the server takes about a minute to wake up, so the first
+                    page load can be slow.
+                  </li>
+                  <li>
+                    Pausing, running a single stage and the Masked Images tab are only available in
+                    local mode.
+                  </li>
+                </>
+              ) : (
+                <li>
+                  One reconstruction at a time is recommended: two runs at once can exhaust a small
+                  GPU.
+                </li>
+              )}
+              <li>
+                Models have per-vertex colours, not image textures. Sides no photo shows are guessed
+                or missing, and transparent or shiny objects rarely reconstruct well.
+              </li>
+              <li>Image-quality scores (PSNR) are not measured yet.</li>
+            </ul>
+          </Section>
         </article>
       </div>
     </div>
+  );
+}
+
+function LocalAvailability() {
+  return (
+    <>
+      <p>
+        NeuralCanvas has two parts. The <strong>website</strong> you are looking at runs in your
+        browser. The <strong>backend</strong> is the program that actually does the work: it stores
+        jobs, receives photos and runs the reconstruction on a graphics card. That backend runs on
+        the project owner&apos;s own laptop rather than on a server that is always on.
+      </p>
+      <p>
+        So reconstruction only works while that laptop is switched on and the backend is running.
+        When it isn&apos;t, everything that needs it pauses: creating jobs, uploading photos,
+        running the pipeline, opening, viewing and deleting jobs, and the statistics. Pages such as
+        this Guide, Settings and the layout of the app keep working.
+      </p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>
+          The indicator in the top bar shows <strong>Backend connected</strong>,{" "}
+          <strong>Connecting…</strong> or <strong>Reconnecting…</strong> (a check is in progress or
+          one just failed) and <strong>Backend disconnected</strong> (several checks in a row
+          failed). <strong>You&apos;re offline</strong> means this device has no internet
+          connection.
+        </li>
+        <li>
+          A single missed check is never treated as offline: the site retries a few times first, and
+          keeps checking in the background while the tab is open.
+        </li>
+        <li>
+          When the backend comes back, the indicator turns green and the controls re-enable on their
+          own. You don&apos;t need to reload the page.
+        </li>
+      </ul>
+      <Callout tone="info" title="Need the backend switched on?">
+        While the backend is offline, a notice at the top of the app shows how to reach the project
+        owner (<span className="select-text">{OWNER_CONTACT_EMAIL}</span>) if you need it enabled
+        for your work.
+      </Callout>
+    </>
+  );
+}
+
+function CloudAvailability() {
+  return (
+    <>
+      <p>
+        NeuralCanvas has three parts. The <strong>website</strong> and its <strong>API</strong> (the
+        server that stores jobs, photos and finished models) are online all the time. The{" "}
+        <strong>GPU workstation</strong>, the project owner&apos;s computer that does the actual
+        reconstruction, is only online while the owner has it running. The top bar shows the API and
+        the workstation separately:
+      </p>
+      <dl className="grid gap-3 md:grid-cols-2">
+        <div className="nc-tile rounded-sm border border-border p-3">
+          <dt className="label-caps">API (left)</dt>
+          <dd className="mt-1 space-y-1 text-[12px] text-muted-foreground">
+            <p>
+              <strong>API connected</strong> (green): the website can reach its server.{" "}
+              <strong>Connecting…</strong> / <strong>Reconnecting…</strong> (amber): checking or
+              retrying, often while the server wakes up. <strong>API disconnected</strong> (red):
+              several checks failed. <strong>You&apos;re offline</strong>: your device has no
+              internet.
+            </p>
+          </dd>
+        </div>
+        <div className="nc-tile rounded-sm border border-border p-3">
+          <dt className="label-caps">GPU workstation (right)</dt>
+          <dd className="mt-1 space-y-1 text-[12px] text-muted-foreground">
+            <p>
+              <strong>Worker online</strong> (green): ready to reconstruct.{" "}
+              <strong>Waiting for workstation</strong> (amber): it is offline; jobs wait in the
+              queue. <strong>Workstation busy</strong> (amber): its GPU is in use; jobs start after.{" "}
+              <strong>Worker error</strong> (red): it cannot take jobs and says why.{" "}
+              <strong>Workstation unknown</strong>: shown while the API cannot be reached.
+            </p>
+          </dd>
+        </div>
+      </dl>
+      <p>
+        On a phone the two indicators are shortened to <strong>API</strong> and <strong>GPU</strong>
+        ; tap them for details, including when the workstation last reported in. Everything updates
+        on its own; you don&apos;t need to reload the page.
+      </p>
+      <Callout tone="info" title="What works while the workstation is offline">
+        Creating jobs, uploading photos, starting jobs (they wait in the queue), the job list,
+        viewing and downloading finished models, and deleting jobs all keep working. Only the
+        reconstruction itself waits. If you need the workstation switched on, contact the project
+        owner at <span className="select-text">{OWNER_CONTACT_EMAIL}</span>.
+      </Callout>
+    </>
   );
 }
 
@@ -516,7 +679,9 @@ const STAGE_DETAILS = [
 const STAT_DETAILS = [
   {
     term: "Hardware · Runtime",
-    body: "Live CPU and GPU utilisation, GPU memory (VRAM), driver, CUDA version and temperatures, read from the backend machine every 1.5 s while the dashboard is open.",
+    body: CLOUD_MODE
+      ? "CPU and GPU use, GPU memory (VRAM), driver and CUDA version as last reported by the GPU workstation (it reports when it starts, when its state changes and at least every 5 minutes). While it is offline these read Waiting for workstation or Unavailable, never old values."
+      : "Live CPU and GPU utilisation, GPU memory (VRAM), driver, CUDA version and temperatures, read from the backend machine every 1.5 s while the dashboard is open.",
   },
   {
     term: "Loss (train)",
@@ -548,8 +713,64 @@ const STAT_DETAILS = [
   },
 ];
 
-const TROUBLESHOOTING: { problem: string; fix: ReactNode }[] = [
+const CLOUD_TROUBLESHOOTING: { problem: string; fix: ReactNode; local?: boolean }[] = [
   {
+    problem: "The header shows “Waiting for workstation” and my job stays Queued",
+    fix: (
+      <p>
+        The website and API are working, but the GPU workstation is off or its worker is not
+        running. Nothing is lost: the job starts by itself when the workstation comes online. If you
+        need it soon, contact the project owner at{" "}
+        <span className="select-text">{OWNER_CONTACT_EMAIL}</span>.
+      </p>
+    ),
+  },
+  {
+    problem: "The header shows “API disconnected” or “Reconnecting…”",
+    fix: (
+      <p>
+        The website cannot reach its server. After a quiet period the server sleeps and takes about
+        a minute to wake up; the page keeps retrying and recovers on its own. Running jobs are not
+        affected. “You're offline” means your own device has lost its internet connection.
+      </p>
+    ),
+  },
+  {
+    problem: "Instant-NGP shows “Waiting for workstation” in the status panel",
+    fix: (
+      <p>
+        Engine readiness is reported by the workstation, so it is unknown while the workstation is
+        offline. It changes to Ready (or shows a real problem) shortly after the workstation
+        connects; you don&apos;t need to reload the page.
+      </p>
+    ),
+  },
+  {
+    problem: "“Workstation busy” or “Worker error”",
+    fix: (
+      <p>
+        Busy means the workstation is running other work on its GPU; your job starts after it. A
+        worker error comes with the workstation&apos;s own reason (for example too little free disk
+        space) and needs the owner to fix it; queued jobs keep their place.
+      </p>
+    ),
+  },
+  {
+    problem: "Start is not available",
+    fix: (
+      <p>
+        A job needs at least 6 uploaded photos before it can start. Uploads and new jobs can also be
+        paused for a while when the service&apos;s storage or monthly transfer allowance is used up;
+        a notice at the top of the page says so.
+      </p>
+    ),
+  },
+];
+
+/** `local`: fixes that need access to the backend machine, so they are not shown in cloud mode. */
+const ALL_TROUBLESHOOTING: { problem: string; fix: ReactNode; local?: boolean }[] = [
+  {
+    local: true,
     problem: "The badge says “Disconnected” or nothing loads",
     fix: (
       <>
@@ -562,6 +783,7 @@ const TROUBLESHOOTING: { problem: string; fix: ReactNode }[] = [
     ),
   },
   {
+    local: true,
     problem: "“COLMAP is unavailable” in Camera Estimation",
     fix: (
       <p>
@@ -575,13 +797,15 @@ const TROUBLESHOOTING: { problem: string; fix: ReactNode }[] = [
     problem: "Camera estimation failed: too few images registered",
     fix: (
       <p>
-        COLMAP could not place enough of your photos. Usually the photos overlap too little, are
-        blurry, or show a plain surface with no detail. Add photos between existing ones, re-shoot
-        blurry ones, or put the object on a textured mat.
+        COLMAP could not place enough of your photos
+        {CLOUD_MODE ? " (the workstation already retries this stage once)" : ""}. Usually the photos
+        overlap too little, are blurry, or show a plain surface with no detail. Add photos between
+        existing ones, re-shoot blurry ones, or put the object on a textured mat.
       </p>
     ),
   },
   {
+    local: true,
     problem: "Instant-NGP is “not ready” or reports a Python version mismatch",
     fix: (
       <p>
@@ -596,9 +820,11 @@ const TROUBLESHOOTING: { problem: string; fix: ReactNode }[] = [
     problem: "CUDA out of memory during training",
     fix: (
       <p>
-        The GPU ran out of memory. Close other programs using the GPU (games, other renderers,
-        browsers with heavy WebGL pages), use fewer or smaller photos (around 800–1600 px wide is
-        plenty), and do not run two reconstructions at once.
+        The GPU ran out of memory (the workstation&apos;s GPU has 4 GB). Use fewer or smaller photos
+        (around 800–1600 px wide is plenty)
+        {CLOUD_MODE
+          ? "."
+          : ", close other programs using the GPU (games, other renderers, browsers with heavy WebGL pages), and do not run two reconstructions at once."}
       </p>
     ),
   },
@@ -626,8 +852,9 @@ const TROUBLESHOOTING: { problem: string; fix: ReactNode }[] = [
     problem: "An upload is rejected",
     fix: (
       <p>
-        Only JPG, JPEG and PNG are accepted, each up to 50 MB and 40 megapixels. The error message
-        names the file and the reason.
+        Only JPG, JPEG and PNG are accepted, each up to 50 MB and 40 megapixels
+        {CLOUD_MODE ? ", and up to 500 MB of photos per job" : ""}. HEIC, WebP and RAW photos are
+        refused with advice on converting them. The message names the file and the reason.
       </p>
     ),
   },
@@ -641,6 +868,10 @@ const TROUBLESHOOTING: { problem: string; fix: ReactNode }[] = [
     ),
   },
 ];
+
+const TROUBLESHOOTING = CLOUD_MODE
+  ? [...CLOUD_TROUBLESHOOTING, ...ALL_TROUBLESHOOTING.filter((item) => !item.local)]
+  : ALL_TROUBLESHOOTING;
 
 function Section({
   id,

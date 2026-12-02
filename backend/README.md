@@ -19,6 +19,8 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ## Tests
 
 ```bash
-pip install pytest
-python -m pytest
+pip install -r requirements-test.txt   # pytest, pgserver for the cloud database tests, …
+python -m pytest -q
 ```
+
+Cloud mode (the Render API and the GPU worker) is described in the repository README: [Cloud mode](../README.md#cloud-mode) and [GPU worker](../README.md#gpu-worker).

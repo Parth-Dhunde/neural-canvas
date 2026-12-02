@@ -159,7 +159,9 @@ mode `600`.
    ```
 
    It waits while the local backend is running a job, needs 10 GB free disk, and stops with
-   Ctrl+C (a job in progress is requeued when its lease expires).
+   Ctrl+C (a job in progress is requeued when its lease expires). For day-to-day use, start it
+   with `--forever`; see [GPU worker](../README.md#gpu-worker) in the README for confirming it is
+   online and for troubleshooting.
 
 ## 7. First end-to-end cloud job
 

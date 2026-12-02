@@ -14,9 +14,20 @@ export async function getSystemEngines(baseUrl: string): Promise<SystemEnginesRe
   }
 }
 
+/**
+ * The cloud API's answer when no workstation has reported its engines in the last 15 minutes
+ * (app/cloud/views.py offline_engines): a real report always has true/false for compiled and
+ * python_bindings, the fallback has null.
+ */
+export function isWorkstationFallback(payload: SystemEnginesResponse | null): boolean {
+  const ngp = payload?.instant_ngp;
+  return Boolean(ngp && !ngp.installed && ngp.compiled == null && ngp.python_bindings == null);
+}
+
 export function mapSystemHealth(
   payload: SystemEnginesResponse | null,
   backendConnected: boolean,
+  { cloudMode = false }: { cloudMode?: boolean } = {},
 ): SystemHealthSummary {
   if (!backendConnected || payload === null) {
     return {
@@ -30,7 +41,9 @@ export function mapSystemHealth(
 
   let instantNgp: ComponentStatus = "missing";
   const ngp = payload.instant_ngp;
-  if (ngp.ready) {
+  if (cloudMode && isWorkstationFallback(payload)) {
+    instantNgp = "waiting"; // not "missing": nothing is known until the workstation reports
+  } else if (ngp.ready) {
     instantNgp = "ready";
   } else if (ngp.installed && ngp.compiled === false) {
     instantNgp = "compiling";

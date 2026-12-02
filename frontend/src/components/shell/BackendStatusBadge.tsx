@@ -4,6 +4,7 @@ import { CLOUD_MODE } from "@/lib/cloudMode";
 import { clockTime } from "@/lib/jobRecovery";
 import {
   apiIndicator,
+  effectiveSystemHealth,
   TONE_DOT,
   workerIndicator,
   type Indicator,
@@ -19,6 +20,7 @@ const COMPONENT_LABELS: Record<ComponentStatus, string> = {
   compiling: "Compiling",
   unavailable: "Unavailable",
   disconnected: "Disconnected",
+  waiting: "Waiting for workstation",
 };
 
 const COMPONENT_DOTS: Record<ComponentStatus, string> = {
@@ -27,6 +29,7 @@ const COMPONENT_DOTS: Record<ComponentStatus, string> = {
   compiling: "bg-warning nc-live-dot",
   unavailable: "bg-destructive",
   disconnected: "bg-subtle",
+  waiting: "bg-warning",
 };
 
 export function BackendStatusBadge() {
@@ -35,7 +38,13 @@ export function BackendStatusBadge() {
   const worker = useAppStore((s) => s.worker);
   const api = apiIndicator(backendHealth, CLOUD_MODE);
   const gpu = workerIndicator(worker, backendHealth.status, CLOUD_MODE);
-  const system = backendHealth.system;
+  // Cloud mode: "waiting" while the workstation is not reporting; nothing while the API is down.
+  const system = effectiveSystemHealth(
+    backendHealth.system,
+    worker,
+    backendHealth.status,
+    CLOUD_MODE,
+  );
   const summary = gpu ? `${api.label}; ${gpu.label}` : api.label;
 
   return (

@@ -139,12 +139,15 @@ export interface HardwareInfo {
   temperature: string;
 }
 
-export type ComponentStatus = "ready" | "missing" | "compiling" | "unavailable" | "disconnected";
+/** "waiting": cloud mode, no workstation has reported its engines (offline or not started). */
+export type ComponentStatus =
+  "ready" | "missing" | "compiling" | "unavailable" | "disconnected" | "waiting";
 
 export interface EngineStatusInfo {
   installed: boolean;
-  compiled?: boolean;
-  python_bindings?: boolean;
+  /** null in the cloud API's fallback, when no workstation has reported (never in a real report). */
+  compiled?: boolean | null;
+  python_bindings?: boolean | null;
   ready?: boolean;
   python_version_match?: boolean;
   message?: string | null;

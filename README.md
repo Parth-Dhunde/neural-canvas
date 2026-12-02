@@ -7,11 +7,11 @@ NeuralCanvas is a full-stack web application around a multi-view 3D reconstructi
 It runs in two modes:
 
 - **Local mode** — the browser talks to a FastAPI backend on your own GPU workstation. This is the established, tested workflow.
-- **Cloud mode** — a Vercel-hosted frontend and a Render-hosted API with Neon PostgreSQL and private Backblaze B2 storage; reconstruction still runs on your workstation through a manually started, pull-based GPU worker. **Cloud mode is implemented and tested locally against embedded PostgreSQL and an S3 emulator, but it has not been deployed or verified against the real Vercel, Render, Neon or B2 services.**
+- **Cloud mode** — the deployed setup: a Vercel-hosted frontend, a Render-hosted API, Neon PostgreSQL and a private Backblaze B2 bucket. Nothing GPU-heavy runs in the cloud: reconstruction still runs on the owner's workstation, through a manually started, pull-based [GPU worker](#gpu-worker). The website and API can be up while the workstation is off; jobs then wait in the queue.
 
 ![NeuralCanvas dashboard (dark theme)](docs/screenshots/dashboard-dark.png)
 
-> **Status: alpha.** Local mode works end to end on a single Linux workstation. Cloud mode is **not deployed**; see [Deployment status](#deployment-status) and [Limitations](#limitations).
+> **Status: alpha.** Local mode works end to end on a single Linux workstation. Cloud mode is deployed (Vercel, Render, Neon, B2) for a single private owner, with the GPU worker on that same workstation; see [Deployment status](#deployment-status) and [Limitations](#limitations).
 >
 > **New to NeuralCanvas?** The in-app **[user guide](#user-guide)** (`/guide`) walks through photographing an object, running the pipeline and exporting the model.
 >
@@ -29,6 +29,8 @@ It runs in two modes:
 - [Local installation](#local-installation)
 - [Configuration](#configuration)
 - [Running locally](#running-locally)
+- [GPU worker](#gpu-worker)
+- [Status indicators](#status-indicators)
 - [Using the application](#using-the-application)
 - [User guide](#user-guide)
 - [Export formats](#export-formats)
@@ -55,17 +57,19 @@ Implemented and tested in local mode:
 - **Mesh extraction** (marching cubes) and **mesh cleanup** (repair, floater removal, Taubin smoothing, adaptive decimation). The Stage 5 mesh is never modified.
 - **Verified exports.** Original and cleaned meshes in GLB, OBJ and PLY, each checked on disk before it is offered.
 - **3D viewer** (Three.js) with wireframe, statistics, a PNG snapshot of the view, and the original and masked source images.
-- **Live monitoring.** Per-stage progress, an incremental log terminal, and GPU/CPU/RAM/VRAM telemetry from `nvidia-smi`.
+- **Live monitoring.** Per-stage progress, an incremental log terminal, and GPU/CPU/RAM/VRAM telemetry from `nvidia-smi` (polled every 1.5 s in local mode; reported by the GPU worker in cloud mode).
+- **Phone capture.** On touch devices, *Take photos* opens the camera and *Choose from gallery* the photo library; a capture checklist suggests six directions (front, sides, back, top, low angle) and counts towards the minimum. Captured photos are kept in the browser (IndexedDB) until they are uploaded, so a reload does not lose them. HEIC/HEIF, WebP and RAW files are refused with advice to switch the camera to JPEG.
 - **Run control.** Run the whole pipeline, run or retry one stage, reset from a stage, and pause, resume or cancel a running pipeline.
 - **Job management.** Jobs table with search, filters, sorting and pagination; CSV export; single and bulk deletion with confirmation (running jobs are refused; deletion removes only the job's own folder, never follows symlinks, and is idempotent). `PROTECTED_JOB_IDS` makes chosen jobs undeletable.
-- **Backend availability.** Connected / Checking / Disconnected status with automatic reconnection; backend-dependent actions are disabled with an explanation while offline.
+- **Availability.** The header shows the backend (local mode) or the API and the GPU workstation separately (cloud mode), with automatic reconnection; actions that need the backend are disabled with an explanation while it is offline. See [Status indicators](#status-indicators).
 - **Recorded statistics only.** Values that were never captured read **Not recorded**; PSNR, which the pipeline does not measure, reads **Not evaluated**.
 - **Settings** saved in the browser: backend URL (with a connection test), default engine, dense tables and terminal-on-launch; pipeline parameters are shown read-only from the backend.
 - **Built-in user guide** at `/guide`, dark (Graphite) and light (Sand) themes, and a resizable, collapsible sidebar.
 
-Implemented and tested locally, **not verified in production** (cloud mode):
+Cloud mode (deployed):
 
 - Cloud API with owner authentication through a server-side proxy, single-use transfer tokens, and a job queue served to a pull-based GPU worker.
+- A live queue position and approximate wait for each job, and recovery from workstation outages (jobs are requeued and resume from their completed stages).
 - Storage and bandwidth accounting with crash-safe upload recovery; see [Cloud mode](#cloud-mode).
 
 ## How the pipeline works
@@ -86,7 +90,7 @@ Each job is a folder under `jobs/<job_id>/`. Stage state (status, progress, star
 
 Neither engine is shipped with NeuralCanvas. Both are separate local builds, called as subprocesses behind adapter interfaces (`backend/app/engines/<kind>/`):
 
-- **COLMAP** is found through `COLMAP_BINARY` (a name on `PATH` or an absolute path). A CPU build works (`COLMAP_USE_GPU=false`). Camera estimation occasionally fails to register enough images on the first attempt; retrying the stage usually succeeds (the cloud worker retries it once automatically).
+- **COLMAP** is found through `COLMAP_BINARY` (a name on `PATH` or an absolute path; the development workstation uses a CPU build under `<workspace>/engines/colmap/`). A CPU build works (`COLMAP_USE_GPU=false`). Camera estimation occasionally fails to register enough images on the first attempt; retrying the stage usually succeeds (the cloud worker retries it once automatically).
 - **Instant-NGP** ([Müller et al., SIGGRAPH 2022](https://github.com/NVlabs/instant-ngp)) is driven through its own `scripts/run.py`, using `INSTANT_NGP_PYTHON`, which must be the Python version its `pyngp` bindings were compiled for (3.10 here). On startup the backend checks the checkout, the build and the bindings and blocks reconstruction with a clear error if one is missing.
 
 ## Architecture
@@ -136,7 +140,15 @@ flowchart LR
 
 ## Cloud mode
 
-Everything below is implemented and covered by automated tests that use embedded PostgreSQL (`pgserver`) and in-memory or emulated S3 storage. A local end-to-end run (cloud API under Uvicorn, PostgreSQL, a moto S3 server and the real worker running the real COLMAP/Instant-NGP pipeline on 52 photos) completed all seven stages, produced all six exports through version-pinned downloads, and cleaned up completely on deletion. **None of it has run against the real providers yet.**
+Cloud mode is deployed: the frontend on Vercel, the API on Render, the database on Neon and the files in a private B2 bucket. Its behaviour is covered by automated tests that use embedded PostgreSQL (`pgserver`) and in-memory or emulated S3 storage, so CI never touches the real providers.
+
+**What runs where**
+
+| Runs in the cloud (always on, no GPU) | Runs on the GPU workstation (only while the worker is started) |
+|---|---|
+| The website (Vercel), the API, job records, the queue, logs, photo and model storage (Render, Neon, B2) | COLMAP, Instant-NGP, mesh extraction, cleanup and export (`python -m app.cloud.worker`) |
+
+While the workstation is offline you can still open the site, create jobs, upload photos, start jobs (they join the queue), view and download finished models, and delete jobs. Nothing is reconstructed until the worker is running again.
 
 **Components**
 
@@ -158,7 +170,7 @@ Everything below is implemented and covered by automated tests that use embedded
 **Job lifecycle**
 
 1. The owner creates a job and requests upload slots; each image is sent to Render with a single-use token, checked (size, SHA-256, file type) and written to B2.
-2. **Start** queues the job (`waiting → queued`).
+2. **Start** queues the job (`waiting → queued`); the API refuses it with fewer than `limits.min_files_per_job` (6) committed photos.
 3. The worker claims it (`queued → running`) with a lease and a fencing token, downloads the originals through version-pinned links, verifies their SHA-256 and runs the unchanged local pipeline in `cloud-worker/jobs/<job_id>` through the local API in-process.
 4. Heartbeats extend the lease and carry stage progress; logs are shipped in batches; owner cancellation reaches the running pipeline.
 5. Exports are relayed back through Render; the worker reports `completed`, `failed` or `cancelled` and removes the job folder after a successful run (failed or cancelled folders are kept 7 days, 20 GB at most).
@@ -173,7 +185,9 @@ Everything below is implemented and covered by automated tests that use embedded
 - Queue: one job runs on the GPU at a time; the others wait in submission order. The dashboard and the header show a job's position, the jobs ahead of it, whether the workstation is online and, once a few jobs have completed, an approximate wait (`GET /api/jobs/{id}/queue`, which reports only the caller's own position and counts).
 - Outages: if the GPU worker stops responding, its job goes back to the queue ("waiting for the workstation") instead of failing, up to `limits.max_lease_expiries` (10) times, and resumes from its completed stages when that workstation picks it up again. A worker cut off from the API keeps its running stage and its lease until the API gives the job away; it retries with backoff and never claims new work while the API is unreachable.
 
-**Cloud mode differences from local mode:** pausing, running single stages and hardware telemetry are local-only; masked images are not stored in the cloud; previews show the originals.
+**Cloud mode differences from local mode:** pausing, resuming, running or resetting single stages and live `/api/hardware` telemetry are local-only (`GET /api/cloud/capabilities` lists them as unsupported); hardware values come from the worker's reports instead; masked images are not stored in the cloud, so previews show the originals.
+
+**Engine and hardware status in cloud mode.** The API does not run the engines; it relays what the worker last reported (`system_view` in `worker_status`, sent when the worker starts, when its state changes and at least every 5 minutes). `GET /api/system/engines` returns that report if the worker has been in contact within 15 minutes, otherwise a placeholder that the UI shows as *Waiting for workstation*. The page re-reads engine status when the workstation comes back online.
 
 ## Requirements
 
@@ -248,7 +262,8 @@ Names only; values are created during deployment and never committed (see [docs/
 | Render (cloud API) | `CLOUD_MODE=1`, `DATABASE_URL` (Neon pooled, app role), `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `OWNER_TOKEN_SHA256`, `WORKER_TOKEN_SHA256` (one or two, comma-separated), `TRANSFER_ALLOWED_ORIGIN`; optional `LOG_LEVEL`, `TRANSFER_TMP_DIR`, `MAX_CONCURRENT_TRANSFERS`, `TEMP_DISK_BUDGET_BYTES`, `DB_POOL_MAX`, `RECONCILE_INTERVAL_SECONDS` |
 | Vercel, public (build time) | `VITE_CLOUD_MODE=1`, `VITE_TRANSFER_URL` (the Render URL) |
 | Vercel, server only | `CLOUD_MODE=1`, `CLOUD_API_URL`, `OWNER_TOKEN` (Sensitive) |
-| Workstation worker | `CLOUD_API_URL`, `WORKER_TOKEN`, `WORKER_ID` |
+| Workstation worker (`cloud-setup/worker.env`) | `CLOUD_API_URL`, `WORKER_TOKEN`, `WORKER_ID`; engine settings come from `backend/.env` as in local mode |
+| Operator scripts (`cloud-setup/cloud.env`, outside Git) | `NEON_DATABASE_URL`, `NEON_DATABASE_URL_POOLED` for `verify_neon.sh`; `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_NAME` only for `verify_b2.sh` / `configure_b2_bucket.sh` (the setup key was deleted after setup, so the key fields are normally empty; supply a key for one session with `read -rs` when needed) |
 | GitHub environments | `production`: `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`; `neon-migrations`: `NEON_OWNER_DIRECT_URL` |
 
 Quotas, limits and the bandwidth budget live in the database (`neuralcanvas.limits`), controlled by the owner role, not in environment variables.
@@ -267,6 +282,77 @@ cd website/frontend && npm run dev
 Open the URL Vite prints (default **http://localhost:5173**); API docs are at **http://localhost:8000/docs**.
 
 > `--reload` restarts the server whenever a backend file changes, and a pipeline run executes inside its HTTP request, so a reload interrupts it. Leave out `--reload` for long runs.
+
+## GPU worker
+
+In cloud mode the reconstruction runs in the GPU worker, a process you start on the workstation. It pulls jobs from the Render API, runs the unchanged local pipeline (COLMAP → Instant-NGP → mesh → cleanup → export) in-process on the local GPU, and sends logs, progress and the exported meshes back. It never accepts incoming connections and holds no B2 or database credentials.
+
+### Start
+
+```bash
+cd ~/Projects/NeRF_Workspace_Final/website/backend
+set -a
+. ../../cloud-setup/worker.env
+set +a
+.venv/bin/python -m app.cloud.worker --forever
+```
+
+- **Run it from `website/backend`.** The pipeline reads its engine settings (`COLMAP_BINARY`, `INSTANT_NGP_ROOT`, `INSTANT_NGP_PYTHON`, …) from `backend/.env` relative to the current directory, exactly like the local backend. The worker puts the venv's `bin/` first on `PATH`, so `INSTANT_NGP_PYTHON=python3` resolves to the venv's Python.
+- **`set -a … set +a`** exports every variable in `worker.env`; the worker reads only its environment, never a file.
+- **`--forever`** keeps it polling. Without it the worker exits after 30 minutes without a queued job, and jobs submitted later wait until it is started again. `--once` processes at most one job and exits (useful for a test).
+
+### `worker.env`
+
+`<workspace>/cloud-setup/worker.env` is outside the Git repository and must stay mode `600` (`chmod 600 cloud-setup/worker.env`): it holds the worker token, which lets anyone holding it claim jobs and download their photos. It contains three variables:
+
+| Variable | Purpose |
+|---|---|
+| `CLOUD_API_URL` | The Render API URL (`https://…`; `http://127.0.0.1…` is accepted for local tests only) |
+| `WORKER_TOKEN` | The worker's secret (at least 32 characters). Render stores only its SHA-256 (`WORKER_TOKEN_SHA256`) |
+| `WORKER_ID` | A name for this workstation: 1–64 characters of `a-z`, `0-9`, `_`, `-` |
+
+Never commit this file, paste its values into documentation, issues or chat, or copy it into the repository. To rotate the token, put the new hash next to the old one in `WORKER_TOKEN_SHA256` (comma-separated), update `worker.env`, restart the worker, then remove the old hash.
+
+### Stop
+
+Press **Ctrl+C** in the worker's terminal. It prints `Worker stopped. A job in progress is requeued when its lease expires.` and releases its lock. A job that was running keeps its folder and completed stages; it goes back to the queue when its lease expires and resumes from its completed stages when this workstation claims it again (the interrupted stage starts over; COLMAP and Instant-NGP cannot resume mid-stage).
+
+### Confirm it is online
+
+- In the worker's terminal, regular `HTTP Request: … 200 OK` lines (its polls and heartbeats) mean it is talking to the API; it logs `Claimed job_… (attempt …)` when it takes a job and `Cloud API unreachable …` if it cannot reach the API.
+- In the website header the GPU indicator turns green (**Worker online**) within about 30 s (the page checks `/api/cloud/worker` every 30 s; the API counts the workstation online if it was heard from in the last 120 s). The status popover shows the last contact, and the Components list shows Instant-NGP **Ready** once the worker has reported its engines.
+
+### How it behaves
+
+- **One job at a time.** The API hands out one running job at a time (single active claim), in submission order. Only one worker can use `cloud-worker/jobs/` (it takes an exclusive lock; a second one refuses to start).
+- **Shares the GPU politely.** Before claiming, it checks the local backend on `127.0.0.1:8000`; while that reports a running local job, it waits and the website shows *Workstation busy*.
+- **Disk.** It needs **10 GB free** on the workstation disk or it stops claiming and reports *Worker error: Less than 10 GB free…*. Successful job folders are removed; failed or cancelled ones are kept for 7 days (20 GB at most) for diagnosis.
+- **Isolated folder.** It works only in `<workspace>/cloud-worker/jobs/` (created with a marker file on first start) and refuses to start if that path is a symlink or overlaps the local `jobs/` folder.
+- **API unavailable.** An outage is not a failure. The worker claims nothing new, keeps a running stage going locally, and retries with exponential backoff (up to 60 s between attempts during a job, 5 minutes while idle). If the API gives the job away meanwhile (lease expired), the job is requeued, up to `limits.max_lease_expiries` (10) times.
+- **Camera estimation** is retried once automatically if COLMAP fails to register enough images on the first try.
+
+### Troubleshooting
+
+| Message or symptom | Cause and fix |
+|---|---|
+| `Worker refused to start: CLOUD_API_URL must be …` / `WORKER_TOKEN is missing or too short` / `WORKER_ID must be …` | `worker.env` was not loaded into the environment (use `set -a; . …; set +a` in the same shell) or a value is malformed. |
+| `Worker refused to start: Another cloud worker is already using this root` | A worker is already running; stop it first (`pgrep -af app.cloud.worker`). |
+| `Worker refused to start: … symlink … / overlaps the local jobs directory` | `cloud-worker/jobs` must be a real folder, separate from `JOBS_ROOT`. |
+| `Cloud API unreachable …; retrying with backoff` | Render is waking up (about a minute after 15 idle minutes) or down; the worker retries on its own. |
+| HTTP 401 from worker routes | The token does not match `WORKER_TOKEN_SHA256` on Render. |
+| *Workstation busy* in the header | A local-mode job is running on the GPU; the worker starts when it finishes. |
+| Jobs stay *queued*, header shows *Waiting for workstation* | The worker is not running, or exited after 30 idle minutes because `--forever` was left out. |
+| Instant-NGP *not ready* in the Components list | The worker reported a real engine problem; check `backend/.env` (`INSTANT_NGP_PYTHON` must be the Python 3.10 the bindings were built for). |
+
+## Status indicators
+
+| Mode | Header | Meaning |
+|---|---|---|
+| Local | **Backend connected** / *Connecting…* / *Reconnecting…* / **Backend disconnected** / *You're offline* | The browser's link to the local FastAPI backend. |
+| Cloud | **API connected** / *Connecting…* / *Reconnecting…* / **API disconnected** / *You're offline* | The browser's link to the Render API (through the Vercel proxy). |
+| Cloud | **Worker online** / *Waiting for workstation* / *Workstation busy* / **Worker error** / *Checking workstation…* / *Workstation unknown* | The GPU workstation, as last reported to the API. *Workstation unknown* is shown while the API itself is unreachable. |
+
+API and workstation are independent: a healthy API with the workstation off is **API connected + Waiting for workstation**, never "disconnected". The status popover's Components list shows Instant-NGP as *Waiting for workstation* until the worker reports, and *Disconnected* while the API is unreachable, so it never shows a stale "Ready" or "Missing".
 
 ## Using the application
 
@@ -288,7 +374,7 @@ curl -X POST http://localhost:8000/api/jobs/<job_id>/pipeline/stages/7/run
 
 ## User guide
 
-Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginner-friendly walkthrough: how NeRF reconstruction works, how to photograph an object, the seven stages, reading the statistics, exporting, and troubleshooting (disconnected backend, COLMAP missing, too few registered images, Python mismatch, CUDA out of memory, missing parts, fragments). Its screenshots are real captures (`frontend/public/guide/`).
+Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginner-friendly walkthrough: how reconstruction works, how to photograph an object (including on a phone), uploading and the queue, the seven stages, the status indicators and what to expect while the workstation is offline, reading the statistics, exporting, and troubleshooting. Its screenshots are real captures (`frontend/public/guide/`) taken in local mode.
 
 ## Export formats
 
@@ -333,7 +419,8 @@ website/                       # this repository
 │   │   ├── cloud/             # cloud mode (never imported by local mode)
 │   │   │   ├── main.py, api.py, views.py        # cloud API
 │   │   │   ├── db.py, storage.py, writer.py, transfer.py, reconciler.py, tokens.py
-│   │   │   ├── migrations/    # 0001_initial, 0002_app_role_grants, bootstrap_roles.sql
+│   │   │   ├── queue.py       # queue position, wait estimate, workstation status
+│   │   │   ├── migrations/    # 0001_initial, 0002_app_role_grants, 0003_capture_limits_and_recovery (+ .down.sql), bootstrap_roles.sql
 │   │   │   ├── migrate.py, bootstrap.py, admin.py, probe_b2.py   # operator tools
 │   │   │   └── worker/        # GPU worker: isolation, in-process bridge, runner
 │   │   ├── core/ engines/ jobs/ models/ pipeline/ schemas/ services/   # local pipeline
@@ -369,15 +456,21 @@ Tests use temporary folders and databases; they never touch `jobs/`, Neon, B2, R
 
 ## CI/CD
 
-- **`ci.yml`** — on every push and pull request: backend tests (Python 3.10), and frontend lint, typecheck, tests and both production builds.
-- **`deploy.yml`** — after CI succeeds on `main` (or manually): triggers the Render deploy hook, then builds and deploys the frontend to Vercel with the Vercel CLI. Both jobs use the `production` environment so each deployment can require approval. Vercel's own Git deployments are disabled (`frontend/vercel.json`).
-- **`migrate.yml`** — manual only (`plan` / `apply`) in the `neon-migrations` environment. Migrations follow expand-and-contract: expand migrations are applied before the code that needs them; contract migrations are refused until no older API instance is running and the new code has run for 7 days. The cloud API refuses to start against an incompatible schema.
+| Workflow | Trigger | What it does |
+|---|---|---|
+| **`ci.yml`** (CI) | Every push to `main` and every pull request | Backend tests on Python 3.10 (`pytest`, with `pgserver` and storage fakes, never the real providers); frontend `npm ci`, lint, typecheck, unit tests, the local-mode build and the Vercel build (`NITRO_PRESET=vercel`, `VITE_CLOUD_MODE=1`). |
+| **`deploy.yml`** (Deploy) | After CI succeeds on a push to `main`, or manually | 1. **Render:** calls the deploy hook (`RENDER_DEPLOY_HOOK_URL`); the new instance refuses to start on an incompatible schema. 2. **Vercel** (after Render): `vercel pull`, `vercel build --prod` with `NITRO_PRESET=vercel`, `vercel deploy --prebuilt --prod`, using the commit CI tested. |
+| **`migrate.yml`** (Database migration) | Manual only, input `plan` or `apply` | Runs `python -m app.cloud.migrate plan\|apply` against Neon with `NEON_OWNER_DIRECT_URL`. |
 
-These workflows have not yet run on GitHub.
+**Approvals.** Both Deploy jobs run in the GitHub environment `production`, and migrations in `neon-migrations`; [docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md) §5 sets you as the required reviewer for both, so nothing reaches production or the database without approval. Those reviewer rules live in the GitHub repository settings, not in this repository. Vercel's own Git deployments are disabled (`frontend/vercel.json`), so production deploys only come from this workflow.
+
+**Order of operations.** Migrations are never run by Deploy. They follow expand-and-contract: apply an expand migration (`plan`, then `apply`) **before** deploying code that needs it; contract migrations are refused until no older API instance is running and the new code has run for 7 days. Production currently has 0001–0003 applied.
 
 ## Deployment status
 
-**Not deployed.** No Vercel, Render, Neon or B2 resource is serving this application, and live behaviour of those services has not been verified (B2 caps and versioning details, Render's bandwidth meter and limits, Neon pooling, Vercel Authentication). The ordered setup — Neon, B2, Render, Vercel, GitHub, worker, first job — is in **[docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md)**. `python -m app.cloud.probe_b2` checks the B2 behaviour the design relies on before the first job.
+**Deployed** for a single private owner: the frontend on Vercel, the cloud API on Render (free web service, region `singapore`, `render.yaml`), Neon PostgreSQL with migrations 0001–0003 applied, and a private, versioned B2 bucket. Deployments go through the GitHub workflows above. The GPU worker runs on the owner's workstation when started manually; reconstruction is only available while it runs.
+
+The ordered setup (Neon, B2, Render, Vercel, GitHub, worker, first job) is in **[docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md)**. `python -m app.cloud.probe_b2` checks the B2 behaviour the design relies on (run it with the B2 variables in your shell only).
 
 ## Limitations
 
@@ -386,21 +479,21 @@ These workflows have not yet run on GitHub.
 - **Browser folder access** uses native pickers only (a page cannot browse arbitrary paths). The `webkitdirectory` fallback cannot report empty sub-folders; drag and drop and the File System Access picker can.
 - **Quality metrics.** PSNR is not evaluated; throughput is in steps/s. Older jobs show *Not recorded* for values that were not captured.
 - **Mesh quality depends on the capture**: unseen regions are inferred, background removal can clip thin parts, and Stage 6 removes small fragments but does not fill cavities. Vertex colours only, no UV textures.
-- **Cloud mode specifics**: the cloud worker must be started manually and jobs wait until it runs; Render's free instance sleeps after 15 idle minutes (about a minute to wake); the 6 GiB quota is logical, not provider-enforced; download bandwidth through a leaked link cannot be capped by the app; the Render bandwidth meter is entered manually.
+- **Cloud mode specifics**: reconstruction needs the workstation and its worker, started manually, and jobs wait in the queue until it runs; one job runs at a time; Render's free instance sleeps after 15 idle minutes (about a minute to wake); the 6 GiB quota is logical, not provider-enforced; download bandwidth through a leaked link cannot be capped by the app; the Render bandwidth meter is entered manually; wait estimates are approximate.
+- **Small GPU.** The development GPU has 4 GB of VRAM; very large photo sets or high resolutions can run out of memory.
 - **Linux only so far**; hardware telemetry needs `nvidia-smi`.
 
 ## Not yet implemented
 
-- Production deployment and live verification of the cloud services (see above).
 - Text-to-3D (shown in the engine picker as *Work in progress* and cannot be selected).
 - The Compare page (labelled work in progress).
-- Viewer-side caching of downloaded models, resuming an interrupted cloud run after a worker restart (the job is requeued instead), and masked images in cloud mode.
+- Viewer-side caching of downloaded models, resuming a stage from the middle (an interrupted stage starts again), and masked images in cloud mode.
 - Optional quality evaluation (held-out-view PSNR).
 - Multi-user accounts or anonymous per-device workspaces; cloud mode is a single private owner deployment.
 
 ## Text-to-3D (future direction)
 
-Instant-NGP needs many photographs of a real object. A planned second workflow would generate a 3D model from a text description, running locally without paid APIs. **Nothing of this is implemented or installed**; the engine picker only shows it as work in progress. Candidates under consideration (unmeasured on the target GPU): Shap-E (text→3D, MIT, small; leading candidate), TripoSR (image→3D, needs a text-to-image step), and larger models (TRELLIS, Hunyuan3D, Cube 3D) that likely need 16 GB+ of VRAM. The backend can host a second engine without touching the photo pipeline: engines sit behind adapters, jobs carry a `job_type`, and statistics are grouped per engine.
+Instant-NGP needs many photographs of a real object. A planned second workflow would generate a 3D model from a text description, running on the GPU workstation without paid APIs. **Nothing of this is implemented or installed**; the engine picker only shows it as work in progress. The design under investigation keeps the existing architecture (it would be a new job type handled by the same worker and queue), and model candidates have not been measured on the 4 GB target GPU. The backend can host a second engine without touching the photo pipeline: engines sit behind adapters, jobs carry a `job_type`, and statistics are grouped per engine.
 
 ## Screenshots
 
@@ -408,9 +501,9 @@ All screenshots are real captures of a running instance (no mockups).
 
 > **Sample data:** the scene shown is 100 RGBA 800×800 views named `r_0.png`–`r_99.png` of a hot dog on a plate. It closely resembles the *hotdog* scene of the NeRF synthetic (Blender) dataset (Mildenhall et al., 2020), but its source has **not been confirmed**. If you redistribute it, check its origin and terms first.
 
-| User guide (dark) | User guide (light) |
+| User guide, cloud mode (dark) | User guide, local mode (light) |
 |---|---|
-| ![User guide, dark theme](docs/screenshots/guide-dark.png) | ![User guide, light theme](docs/screenshots/guide-light.png) |
+| ![User guide in cloud mode with the API and GPU workstation indicators, dark theme](docs/screenshots/guide-dark.png) | ![User guide in local mode with the backend indicator, light theme](docs/screenshots/guide-light.png) |
 
 | Dashboard (light) | Pipeline stages |
 |---|---|
@@ -426,9 +519,9 @@ All screenshots are real captures of a running instance (no mockups).
 
 | History | Mobile |
 |---|---|
-| ![History of completed jobs](docs/screenshots/history-light.png) | ![Mobile layout](docs/screenshots/mobile-dark.png) ![Guide on mobile](docs/screenshots/guide-mobile-light.png) |
+| ![History of completed jobs](docs/screenshots/history-light.png) | ![Mobile layout](docs/screenshots/mobile-dark.png) ![Guide on mobile in cloud mode, with the API and GPU indicators](docs/screenshots/guide-mobile-light.png) |
 
-Screenshots predate the latest dataset-selection and cloud-mode changes; the layout is otherwise current.
+The three Guide screenshots are current (cloud mode with the API and GPU workstation indicators, local mode, and phone width; captured against test data). The other screenshots are of local mode and predate the cloud-mode status indicators, the queue and phone capture; the layout is otherwise current.
 
 ## Credits and licences
 

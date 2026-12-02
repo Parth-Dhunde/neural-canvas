@@ -1,3 +1,4 @@
+import { CLOUD_MODE } from "@/lib/cloudMode";
 import { API_ENDPOINTS } from "@/lib/constants";
 import { HEALTH_TIMING } from "@/lib/backendStatus";
 import { buildUrl } from "./api";
@@ -42,7 +43,7 @@ export async function fetchBackendDetails(
     // Version is informational only.
   }
   const engines = await getSystemEngines(baseUrl);
-  return { apiVersion, system: mapSystemHealth(engines, true) };
+  return { apiVersion, system: mapSystemHealth(engines, true, { cloudMode: CLOUD_MODE }) };
 }
 
 export function offlineHealth(baseUrl: string): BackendHealth {
