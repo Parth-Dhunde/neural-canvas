@@ -386,6 +386,10 @@ Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginne
 
 Meshes carry vertex colours, not UV textures.
 
+Stage 6 has a topology safety gate. It counts open (boundary) edges, holes (boundary loops) and non-manifold edges on the original input, on the mesh after floater removal, and on the cleaned output; the output is compared against the lower of the first two counts, because floater removal can legitimately delete pieces (and their holes). If any count goes up, the cleaned result is rejected (`mesh_cleanup.status = "rejected"`, reasons in `cleanup.json`), only `rejected_mesh.ply` is kept for inspection, and Stage 7 exports the original Stage 5 mesh. Defects the input already had are allowed.
+
+Stage 5 also writes `diagnostics.json` beside each mesh, checking it against its extraction box. Verdicts: `clipped` (a significant piece is cut open by the box), `floaters_at_box` (only small disconnected pieces reach the box), `near_box` (the main piece comes within one grid cell of the box, or slightly past it, without being cut), `clear`, `box_mismatch` (much of the significant geometry lies outside the derived box, so clipping cannot be judged), `box_unknown` (no box could be derived; topology only), `empty` (no usable faces) and `error` (the check itself failed; it never fails the stage). Geometry is never modified by these checks.
+
 ## API overview
 
 **Local API** (`app.main`; full schemas at `/docs`):

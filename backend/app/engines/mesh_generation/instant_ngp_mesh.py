@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from typing import Any
 
 import trimesh
 
 from app.core.config import Settings, get_settings
+from app.engines import mesh_diagnostics
 from app.engines.instant_ngp.launcher import InstantNGPLauncher
 from app.engines.instant_ngp.validation import validate_instant_ngp
 from app.engines.mesh_generation.base import (
@@ -18,8 +21,13 @@ from app.engines.mesh_generation.base import (
     ProgressCallback,
 )
 from app.jobs.repository import JobRepository
-from app.jobs.structure import instant_ngp_snapshot_path, meshes_path
-from app.models.job import Job
+from app.jobs.structure import (
+    MESH_DIAGNOSTICS_FILE,
+    camera_transforms_file,
+    instant_ngp_snapshot_path,
+    meshes_path,
+)
+from app.models.job import Job, utc_now_iso
 
 _VERT_TRI_RE = re.compile(r"#vertices=(\d+)\s+#triangles=(\d+)")
 
@@ -172,6 +180,26 @@ class InstantNGPMeshGenerationEngine(MeshGenerationEngine):
                 error_code="GLB_CONVERSION_FAILED",
             )
 
+        emit("Checking the mesh against its extraction box...")
+        check()
+        diagnostics = write_stage5_diagnostics(
+            run_dir,
+            ply_path,
+            camera_transforms_file(jobs_root, job.id),
+            self._settings.mesh_resolution,
+        )
+        verdict = diagnostics["report"].get("verdict")
+        emit(
+            mesh_diagnostics.log_line(diagnostics["report"]),
+            level="warn" if verdict in ("box_mismatch", "clipped", "near_box", "error") else "info",
+        )
+        if diagnostics.get("non_finite_values_replaced"):
+            emit(
+                f"Mesh diagnostics contained {diagnostics['non_finite_values_replaced']} non-finite values "
+                f"(written as null); non-finite vertices: {diagnostics['report'].get('non_finite_vertices')}",
+                level="warn",
+            )
+
         progress(100)
         return MeshGenerationResult(
             success=True,
@@ -183,6 +211,10 @@ class InstantNGPMeshGenerationEngine(MeshGenerationEngine):
                 "mesh_glb": str(glb_path),
                 "vertex_count": vertex_count,
                 "triangle_count": triangle_count,
+                "diagnostics": {
+                    "file": str(run_dir / MESH_DIAGNOSTICS_FILE),
+                    **mesh_diagnostics.summarize(diagnostics["report"]),
+                },
             },
         )
 
@@ -204,6 +236,51 @@ class InstantNGPMeshGenerationEngine(MeshGenerationEngine):
             message=result.message or "Instant-NGP is not ready.",
             error_code=result.error_code or "INSTANT_NGP_UNAVAILABLE",
         )
+
+
+def write_stage5_diagnostics(
+    run_dir: Path, ply_path: Path, transforms_file: Path, resolution: int
+) -> dict[str, Any]:
+    """Measure the Stage 5 PLY against its extraction box and write ``diagnostics.json``.
+
+    The PLY is re-loaded with ``process=False`` (exactly Instant-NGP's vertices and faces, no
+    merging) and is never modified. Never raises: problems are recorded in the report.
+    """
+    box: mesh_diagnostics.ExtractionBox | None = None
+    box_note = ""
+    if transforms_file.is_file():
+        try:
+            transforms = json.loads(transforms_file.read_text(encoding="utf-8"))
+            box = mesh_diagnostics.training_box_from_transforms(transforms, resolution)
+            box_note = "derived from transforms.json and MESH_RESOLUTION (Stage 5 passes no box to run.py)"
+        except (OSError, ValueError, TypeError, IndexError, KeyError) as exc:
+            box_note = f"transforms.json unusable: {exc}"
+    else:
+        box_note = "transforms.json not found"
+
+    try:
+        raw = trimesh.load(str(ply_path), force="mesh", process=False)
+        report = mesh_diagnostics.safe_clipping_diagnostics(raw.vertices, raw.faces, box)
+    except Exception as exc:  # noqa: BLE001 - diagnostics never fail Stage 5
+        report = {"verdict": "error", "error": f"{type(exc).__name__}: {exc}"}
+
+    document = {
+        "generated_at": utc_now_iso(),
+        "mesh": ply_path.name,
+        "box": box.to_dict() if box is not None else None,
+        "box_note": box_note,
+        "report": report,
+    }
+    # Strict JSON: NaN/Infinity (e.g. from non-finite vertices) become null and are counted.
+    document, text = mesh_diagnostics.strict_json_document(document)
+    target = run_dir / MESH_DIAGNOSTICS_FILE
+    try:
+        temp = run_dir / f".{MESH_DIAGNOSTICS_FILE}.tmp"
+        temp.write_text(text, encoding="utf-8")
+        temp.replace(target)
+    except OSError as exc:
+        document["report"] = {**document["report"], "write_error": str(exc)}
+    return document
 
 
 def _make_logger(log: LogCallback | None):

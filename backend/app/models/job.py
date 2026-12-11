@@ -39,6 +39,8 @@ class Job:
     mesh_formats: list[str] = field(default_factory=list)
     vertex_count: int = 0
     triangle_count: int = 0
+    # Stage 5 extraction-box clipping diagnostics summary (full report: meshes/<run>/diagnostics.json).
+    mesh_diagnostics: dict[str, Any] | None = None
     # Stage 6 summary (status, source/output paths, counts, parameters, warnings).
     mesh_cleanup: dict[str, Any] | None = None
     # Stage 7 summary (generated_at, preferred variant, verified formats).
@@ -78,6 +80,7 @@ class Job:
             mesh_formats=list(data.get("mesh_formats") or []),
             vertex_count=int(data.get("vertex_count", 0)),
             triangle_count=int(data.get("triangle_count", 0)),
+            mesh_diagnostics=data.get("mesh_diagnostics"),
             mesh_cleanup=data.get("mesh_cleanup"),
             exports=data.get("exports"),
             training_metrics=data.get("training_metrics"),

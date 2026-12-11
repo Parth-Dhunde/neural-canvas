@@ -55,6 +55,14 @@ class MeshCleanupStage(PipelineStage):
         except MeshCleanupError as exc:
             return StageResult(success=False, message=str(exc))
 
+        if result.get("status") == "rejected":
+            # Not a failure: the gate kept the untouched Stage 5 mesh as the output (Stage 7 exports it).
+            message = (
+                "Mesh cleanup rejected by the topology safety gate; the original Stage 5 mesh is used. "
+                + ((result.get("fallback") or {}).get("reason") or "")
+            ).strip()
+            ctx.log(message, level="warn")
+            return StageResult(success=True, message=message, data=result)
         return StageResult(success=True, message="Mesh cleanup complete.", data=result)
 
     async def rollback(self, job: Job, ctx: StageContext) -> StageResult:

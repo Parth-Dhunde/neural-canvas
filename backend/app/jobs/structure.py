@@ -33,6 +33,10 @@ MESH_PLY_FILE = "mesh.ply"
 MESH_GLB_FILE = "mesh.glb"
 MESH_CLEANUP_DIR = "cleanup"
 MESH_CLEANUP_REPORT_FILE = "cleanup.json"
+# Stage 5 clipping diagnostics, written beside the Stage 5 mesh of each run.
+MESH_DIAGNOSTICS_FILE = "diagnostics.json"
+# A cleanup rejected by the topology safety gate keeps only this file (for inspection; never exported).
+MESH_CLEANUP_REJECTED_PLY = "rejected_mesh.ply"
 EXPORTS_DIR = "exports"
 EXPORT_MANIFEST_FILE = "manifest.json"
 MESH_FORMATS: tuple[str, ...] = ("ply", "obj", "glb")

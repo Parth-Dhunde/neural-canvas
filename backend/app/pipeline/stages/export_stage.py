@@ -7,7 +7,7 @@ from app.jobs.structure import EXPORT_MANIFEST_FILE, EXPORTS_DIR
 from app.models.job import Job
 from app.pipeline.pipeline_state import PipelineState
 from app.pipeline.stage import PipelineStage, StageContext, StageResult
-from app.services.export_service import ExportService, cleanup_is_current
+from app.services.export_service import ExportService, cleanup_is_current, cleanup_rejected_is_current
 
 
 class ExportStage(PipelineStage):
@@ -51,11 +51,26 @@ class ExportStage(PipelineStage):
                     ctx.log(f"{name} {fmt.upper()}: {entry.get('problem')}", level="warn")
 
         cleaned = manifest["variants"]["cleaned"]
-        if not cleanup_is_current(job):
+        if cleanup_rejected_is_current(job):
+            # Stage 6's safety gate rejected the cleaned mesh: export the verified original instead.
+            original = manifest["variants"]["original"]
+            if not original["complete"]:
+                missing = [f for f, e in original["formats"].items() if not e["available"]]
+                message = (
+                    "Cleanup was rejected and the original Stage 5 outputs failed verification: "
+                    f"{', '.join(missing) or 'no files'}."
+                )
+                ctx.log(message, level="error")
+                return StageResult(success=False, message=message)
+            ctx.log(
+                f"Cleaned mesh unavailable: {cleaned['unavailable_reason']}. Exporting the original Stage 5 mesh.",
+                level="warn",
+            )
+        elif not cleanup_is_current(job):
             message = f"No current cleaned mesh to export ({cleaned['unavailable_reason']})."
             ctx.log(message, level="error")
             return StageResult(success=False, message=message)
-        if not cleaned["complete"]:
+        elif not cleaned["complete"]:
             missing = [f for f, e in cleaned["formats"].items() if not e["available"]]
             message = f"Cleaned outputs failed verification: {', '.join(missing)}."
             ctx.log(message, level="error")

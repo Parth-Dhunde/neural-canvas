@@ -75,6 +75,7 @@ class JobResponse(BaseModel):
     mesh_formats: list[str] = Field(default_factory=list)
     vertex_count: int = 0
     triangle_count: int = 0
+    mesh_diagnostics: dict[str, Any] | None = None
     mesh_cleanup: dict[str, Any] | None = None
     exports: dict[str, Any] | None = None
 

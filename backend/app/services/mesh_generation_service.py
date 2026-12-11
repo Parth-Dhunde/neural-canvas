@@ -69,6 +69,15 @@ class MeshGenerationService:
         job_root = job_root_path(self._repository.jobs_root, job_id)
         mesh_path = _relative_to_job_root(job_root, mesh_glb) if mesh_glb else None
 
+        diagnostics = result.data.get("diagnostics")
+        if isinstance(diagnostics, dict):
+            diagnostics = dict(diagnostics)
+            if diagnostics.get("file"):
+                diagnostics["file"] = _relative_to_job_root(job_root, str(diagnostics["file"]))
+            diagnostics["mesh_dir"] = mesh_dir
+        else:
+            diagnostics = None
+
         generated_at = utc_now_iso()
         self._repository.update(
             job_id,
@@ -77,6 +86,7 @@ class MeshGenerationService:
             mesh_formats=["obj", "ply", "glb"],
             vertex_count=vertex_count,
             triangle_count=triangle_count,
+            mesh_diagnostics=diagnostics,
         )
 
         return {
@@ -88,6 +98,7 @@ class MeshGenerationService:
             "mesh_formats": ["obj", "ply", "glb"],
             "vertex_count": vertex_count,
             "triangle_count": triangle_count,
+            "mesh_diagnostics": diagnostics,
         }
 
     def cancel(self, job_id: str) -> MeshGenerationResult:

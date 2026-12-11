@@ -11,6 +11,8 @@ import { getPipeline } from "@/services/pipeline";
 import { buildUrl } from "@/services/api";
 import { useJobExports } from "@/hooks/useJobExports";
 import {
+  CLEANUP_STATUS_WORDS,
+  cleanupExportStatus,
   downloadLinks,
   effectiveViewerTab,
   viewerTabs,
@@ -57,6 +59,7 @@ function ViewerPage() {
   const exportsState = useJobExports(selectedJob?.id ?? null);
   const viewerMesh = selectViewerMesh(exportsState.manifest);
   const links = downloadLinks(exportsState.manifest, viewerMesh?.variant ?? null);
+  const cleanupStatus = cleanupExportStatus(selectedJob, exportsState.manifest);
   const originalLinks = downloadLinks(exportsState.manifest, "original");
   const hasImages = (selectedJob?.imageCount ?? 0) > 0;
   const hasMesh = Boolean(selectedJob?.meshPath);
@@ -266,7 +269,15 @@ function ViewerPage() {
             <>
               <Section title="Mesh" icon={Layers}>
                 <Kv k="Default mesh" v={viewerMesh ? viewerMesh.variant : "—"} />
-                <Kv k="Cleanup" v={selectedJob.meshCleanupStatus ?? "not run"} />
+                <Kv
+                  k="Cleanup"
+                  v={
+                    cleanupStatus?.short ??
+                    (selectedJob.meshCleanupStatus
+                      ? CLEANUP_STATUS_WORDS[selectedJob.meshCleanupStatus]
+                      : "Not run")
+                  }
+                />
                 <Kv
                   k="Stage 5 size"
                   v={
@@ -313,17 +324,35 @@ function ViewerPage() {
 
               <Section title="Export" icon={Ruler}>
                 <div className="mb-2 text-[11px] text-muted-foreground">
-                  {viewerMesh
-                    ? viewerMesh.variant === "cleaned"
-                      ? "Cleaned mesh (Stage 6)."
-                      : `Original Stage 5 mesh${
-                          exportsState.manifest?.variants.cleaned.unavailable_reason
-                            ? ` — ${exportsState.manifest.variants.cleaned.unavailable_reason}`
-                            : ""
-                        }.`
-                    : exportsState.status === "loading"
-                      ? "Checking exports…"
-                      : "No mesh available yet."}
+                  {cleanupStatus ? (
+                    <>
+                      <div
+                        className={cn(
+                          ["rejected", "failed", "unavailable"].includes(cleanupStatus.state) &&
+                            "text-warning",
+                        )}
+                        data-cleanup-state={cleanupStatus.state}
+                      >
+                        {cleanupStatus.label}
+                      </div>
+                      {cleanupStatus.details.length > 0 && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer select-none hover:text-ivory">
+                            Details
+                          </summary>
+                          <ul className="mono mt-1 space-y-1 break-words text-[10px] leading-snug">
+                            {cleanupStatus.details.map((detail) => (
+                              <li key={detail}>{detail}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </>
+                  ) : exportsState.status === "loading" ? (
+                    "Checking exports…"
+                  ) : (
+                    "No mesh available yet."
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {(["glb", "obj", "ply"] as const).map((fmt) =>

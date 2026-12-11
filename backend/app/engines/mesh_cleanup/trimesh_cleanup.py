@@ -24,6 +24,7 @@ import trimesh
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
+from app.engines import mesh_diagnostics
 from app.engines.mesh_cleanup.base import (
     ControlCallback,
     LogCallback,
@@ -39,9 +40,11 @@ from app.engines.mesh_cleanup.processing import (
 from app.jobs.repository import JobRepository
 from app.jobs.structure import (
     MESH_CLEANUP_DIR,
+    MESH_CLEANUP_REJECTED_PLY,
     MESH_CLEANUP_REPORT_FILE,
     MESH_FORMATS,
     MESH_PLY_FILE,
+    camera_transforms_file,
     job_root_path,
 )
 from app.models.job import Job, utc_now_iso
@@ -175,20 +178,62 @@ class TrimeshMeshCleanupEngine(MeshCleanupEngine):
                 emit(warning, "warn")
 
             check()
+            box, box_note = mesh_diagnostics.resolve_extraction_box(
+                run_dir,
+                camera_transforms_file(self._repository.jobs_root, job.id),
+                self._settings.mesh_resolution,
+            )
+            clipping = {
+                "box_note": box_note,
+                "input": mesh_diagnostics.safe_clipping_diagnostics(mesh.vertices, mesh.faces, box),
+                "output": mesh_diagnostics.safe_clipping_diagnostics(
+                    outcome.mesh.vertices, outcome.mesh.faces, box
+                ),
+            }
+            emit("Input " + mesh_diagnostics.log_line(clipping["input"]))
+            emit("Output " + mesh_diagnostics.log_line(clipping["output"]))
+
+            gate = outcome.safety_gate
+            rejected = gate.get("decision") == "rejected"
+            if rejected:
+                for reason in gate["reasons"]:
+                    emit(f"Topology safety gate: {reason}", "warn")
+                emit(
+                    "Topology safety gate REJECTED the cleaned mesh; the original Stage 5 mesh "
+                    f"({source.relative_to(root)}) will be used. The rejected result is kept for "
+                    f"inspection as {MESH_CLEANUP_REJECTED_PLY} and is not exported.",
+                    "warn",
+                )
+            else:
+                emit(
+                    "Topology safety gate accepted the cleaned mesh "
+                    f"(new boundary edges {gate.get('new_boundary_edges', 0)}, "
+                    f"new non-manifold edges {gate.get('new_nonmanifold_edges', 0)})."
+                )
+
+            check()
             temp_dir.mkdir(parents=True, exist_ok=False)
             files: dict[str, dict[str, Any]] = {}
+            rejected_files: dict[str, dict[str, Any]] = {}
             expected_faces = len(outcome.mesh.faces)
-            for index, fmt in enumerate(MESH_FORMATS):
-                check()
-                path = temp_dir / f"mesh.{fmt}"
-                emit(f"Exporting cleaned {fmt.upper()}...")
-                outcome.mesh.export(str(path), file_type=fmt)
+            if rejected:
+                path = temp_dir / MESH_CLEANUP_REJECTED_PLY
+                outcome.mesh.export(str(path), file_type="ply")
                 info = verify_mesh_file(path, expected_faces)
-                files[fmt] = {"path": str((final_dir / path.name).relative_to(root)), **info}
-                progress(65 + 10 * (index + 1))
+                rejected_files["ply"] = {"path": str((final_dir / path.name).relative_to(root)), **info}
+                progress(95)
+            else:
+                for index, fmt in enumerate(MESH_FORMATS):
+                    check()
+                    path = temp_dir / f"mesh.{fmt}"
+                    emit(f"Exporting cleaned {fmt.upper()}...")
+                    outcome.mesh.export(str(path), file_type=fmt)
+                    info = verify_mesh_file(path, expected_faces)
+                    files[fmt] = {"path": str((final_dir / path.name).relative_to(root)), **info}
+                    progress(65 + 10 * (index + 1))
 
             report = {
-                "status": "succeeded",
+                "status": "rejected" if rejected else "succeeded",
                 "cleanup_id": cleanup_id,
                 "completed_at": utc_now_iso(),
                 "source": {
@@ -202,22 +247,51 @@ class TrimeshMeshCleanupEngine(MeshCleanupEngine):
                     "vertices": int(len(outcome.mesh.vertices)),
                     "faces": expected_faces,
                     "files": files,
+                    **({"rejected_files": rejected_files} if rejected else {}),
                 },
                 "parameters": self._params.to_dict(),
                 "steps": outcome.steps,
                 "validation": {
                     "input": outcome.input_validation.to_dict(),
+                    "reference_after_floater_removal": (
+                        outcome.reference_validation.to_dict() if outcome.reference_validation else None
+                    ),
                     "output": outcome.output_validation.to_dict(),
                 },
+                "safety_gate": gate,
+                "clipping": clipping,
                 "warnings": outcome.warnings,
             }
-            (temp_dir / MESH_CLEANUP_REPORT_FILE).write_text(
-                json.dumps(report, indent=2, default=_json_default), encoding="utf-8"
-            )
+            if rejected:
+                report["fallback"] = {
+                    "variant": "original",
+                    "mesh": str(source.relative_to(root)),
+                    "reason": "; ".join(gate["reasons"]),
+                }
+            # Strict JSON: NaN/Infinity become null and are counted in the report (never silent).
+            report, report_text = mesh_diagnostics.strict_json_document(report)
+            if report.get("non_finite_values_replaced"):
+                emit(
+                    f"Cleanup report contained {report['non_finite_values_replaced']} non-finite values; "
+                    "they are written as null",
+                    "warn",
+                )
+            (temp_dir / MESH_CLEANUP_REPORT_FILE).write_text(report_text, encoding="utf-8")
             check()
             # Publish atomically: only a fully written and verified directory gets its final name.
             temp_dir.rename(final_dir)
             progress(100)
+            if rejected:
+                emit(
+                    f"Cleanup rejected: {report['source']['faces']} -> {expected_faces} faces failed the "
+                    f"topology safety gate; report written to {final_dir.relative_to(root)}",
+                    "warn",
+                )
+                return MeshCleanupResult(
+                    True,
+                    "Mesh cleanup rejected by the topology safety gate; the original Stage 5 mesh is used.",
+                    data=report,
+                )
             emit(
                 f"Cleanup complete: {report['source']['faces']} -> {expected_faces} faces, "
                 f"written to {final_dir.relative_to(root)}"
@@ -240,16 +314,6 @@ class TrimeshMeshCleanupEngine(MeshCleanupEngine):
 def _discard(temp_dir: Path) -> None:
     if temp_dir.exists():
         shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def _json_default(value: Any) -> Any:
-    if isinstance(value, (np.integer,)):
-        return int(value)
-    if isinstance(value, (np.floating,)):
-        return float(value)
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    raise TypeError(f"Not JSON serializable: {type(value).__name__}")
 
 
 def _make_logger(log: LogCallback | None) -> Callable[..., None]:

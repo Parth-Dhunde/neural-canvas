@@ -91,6 +91,16 @@ def cleanup_is_current(job: Job) -> bool:
     return source_dir is not None and Path(source_dir) == Path(job.mesh_path).parent
 
 
+def cleanup_rejected_is_current(job: Job) -> bool:
+    """True when Stage 6 ran on the current Stage 5 run and its topology safety gate rejected the
+    cleaned mesh: the original Stage 5 mesh is then the intended output."""
+    cleanup = job.mesh_cleanup or {}
+    if cleanup.get("status") != "rejected" or not job.mesh_path:
+        return False
+    source_dir = (cleanup.get("source") or {}).get("dir")
+    return source_dir is not None and Path(source_dir) == Path(job.mesh_path).parent
+
+
 class ExportService:
     """Build export manifests and resolve download paths for a job."""
 
@@ -131,7 +141,13 @@ class ExportService:
                     f" (previous successful cleanup {previous.get('cleanup_id')} is kept at "
                     f"{previous['output']['dir']} and was not modified)"
                 )
-        elif cleanup.get("status") == "succeeded":
+        elif cleanup_rejected_is_current(job):
+            cleaned_reason = (
+                "cleanup was rejected by the topology safety gate "
+                f"({(cleanup.get('fallback') or {}).get('reason') or 'see cleanup report'}); "
+                "the original Stage 5 mesh is used"
+            )
+        elif cleanup.get("status") in ("succeeded", "rejected"):
             cleaned_reason = "cleanup belongs to an older Stage 5 mesh"
         else:
             cleaned_reason = "mesh cleanup has not run"

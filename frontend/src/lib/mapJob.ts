@@ -1,5 +1,12 @@
 import { formatDuration } from "@/lib/dashboardStats";
-import type { EngineId, Job, JobStatus, TrainingMetrics } from "@/types";
+import type {
+  EngineId,
+  Job,
+  JobStatus,
+  MeshCleanupInfo,
+  MeshCleanupStatus,
+  TrainingMetrics,
+} from "@/types";
 
 export interface TrainingMetricsApi {
   final_loss?: number | null;
@@ -42,9 +49,34 @@ export interface JobApiResponse {
   uploaded_at?: string | null;
   image_filenames?: string[];
   mesh_path?: string | null;
-  mesh_cleanup?: { status?: string } | null;
+  mesh_cleanup?: MeshCleanupApi | null;
   vertex_count?: number;
   triangle_count?: number;
+}
+
+/** The job's `mesh_cleanup` summary (only the fields the UI reads). */
+export interface MeshCleanupApi {
+  status?: string;
+  error?: string | null;
+  source?: { dir?: string | null } | null;
+  source_mesh_path?: string | null;
+  safety_gate?: { decision?: string | null; reasons?: string[] | null } | null;
+  fallback?: { variant?: string | null; reason?: string | null } | null;
+}
+
+const CLEANUP_STATUSES: readonly MeshCleanupStatus[] = ["succeeded", "rejected", "failed"];
+
+/** Map the backend cleanup summary; unknown statuses are treated as "not run" (null). */
+export function mapMeshCleanup(api: MeshCleanupApi | null | undefined): MeshCleanupInfo | null {
+  const status = CLEANUP_STATUSES.find((s) => s === api?.status);
+  if (!api || !status) return null;
+  return {
+    status,
+    sourceDir: api.source?.dir ?? null,
+    sourceMeshPath: api.source_mesh_path ?? null,
+    error: api.error ?? null,
+    gateReasons: (api.safety_gate?.reasons ?? []).filter((r): r is string => typeof r === "string"),
+  };
 }
 
 export interface JobListApiResponse {
@@ -115,7 +147,8 @@ export function mapJobFromApi(api: JobApiResponse): Job {
         }
       : undefined,
     meshPath: api.mesh_path ?? null,
-    meshCleanupStatus: api.mesh_cleanup?.status ?? null,
+    meshCleanupStatus: mapMeshCleanup(api.mesh_cleanup)?.status ?? null,
+    meshCleanup: mapMeshCleanup(api.mesh_cleanup),
     vertexCount: api.vertex_count ?? 0,
     triangleCount: api.triangle_count ?? 0,
     images: api.image_count ?? 0,

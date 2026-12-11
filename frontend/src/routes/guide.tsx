@@ -387,7 +387,9 @@ function GuidePage() {
                 </>,
                 <>
                   Switch between <strong>Cleaned</strong> (after Stage 6) and{" "}
-                  <strong>Original</strong> (straight from Stage 5) to compare them.
+                  <strong>Original</strong> (straight from Stage 5) to compare them. When cleanup
+                  was rejected, failed or has not run, or its files are unavailable, only the{" "}
+                  <strong>Original</strong> mesh is available.
                 </>,
                 <>
                   <strong>Original Images</strong> and <strong>Masked Images</strong> show your
@@ -412,6 +414,36 @@ function GuidePage() {
               meshes. The original Stage 5 mesh is always kept untouched next to the cleaned one.
             </p>
             <p>
+              A safety check compares the mesh before and after cleanup. If cleanup tore new holes
+              in the surface or folded parts of it onto each other (non-manifold edges), the cleaned
+              result is rejected and the original Stage 5 mesh is exported instead; problems the
+              mesh already had do not count against cleanup. The Viewer's <strong>Export</strong>{" "}
+              panel says which mesh you are getting:
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                <strong>Cleaned mesh exported</strong>: cleanup passed the safety check.
+              </li>
+              <li>
+                <strong>Cleanup rejected — original mesh exported</strong>: cleanup would have
+                damaged the surface. Open <strong>Details</strong> to see what the check found.
+              </li>
+              <li>
+                <strong>Cleanup failed — original mesh exported</strong>: cleanup could not finish;
+                the terminal and <strong>Details</strong> have the error.
+              </li>
+              <li>
+                <strong>Cleanup not run — original mesh exported</strong>: Stage 6 has not run on
+                the current mesh yet.
+              </li>
+              <li>
+                <strong>Cleaned mesh unavailable — original mesh exported</strong>: cleanup
+                succeeded, but its files failed the download check (for example a file is missing or
+                damaged). Open <strong>Details</strong> to see which file; running cleanup again
+                rewrites them.
+              </li>
+            </ul>
+            <p>
               The cleanup settings live in the backend configuration file (
               <span className="mono">backend/.env</span>, the{" "}
               <span className="mono">MESH_CLEANUP_*</span> values); they are not adjustable from the
@@ -424,7 +456,8 @@ function GuidePage() {
             <p>
               When Stage 7 finishes, the Viewer's <strong>Export</strong> panel offers the cleaned
               mesh as <strong>GLB</strong>, <strong>OBJ</strong> and <strong>PLY</strong>, with the
-              original mesh in the same formats underneath. The{" "}
+              original mesh in the same formats underneath. When cleanup was rejected, failed or has
+              not run, the original mesh is what is exported, and the panel says so. The{" "}
               <Link to="/history" className="text-bronze underline-offset-2 hover:underline">
                 History
               </Link>{" "}

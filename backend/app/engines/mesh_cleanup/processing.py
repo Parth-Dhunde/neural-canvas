@@ -91,6 +91,9 @@ class ValidationReport:
     components: int = 0
     closed_components: int = 0
     boundary_edges: int = 0
+    # Connected chains of open edges: one per hole or cut rim. Simplifying a rim changes how many
+    # edges it has but not how many loops there are, so this is the hole count the gate compares.
+    boundary_loops: int = 0
     nonmanifold_edges: int = 0
     watertight: bool = False
     winding_consistent: bool = False
@@ -184,9 +187,13 @@ def validate_mesh(mesh: trimesh.Trimesh) -> ValidationReport:
     topo_faces = good_faces[~repeated] if len(good_faces) else good_faces
     if len(topo_faces):
         raw_edges = topo_faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
-        _, edge_use = np.unique(np.sort(raw_edges, axis=1), axis=0, return_counts=True)
+        unique_edges, edge_use = np.unique(np.sort(raw_edges, axis=1), axis=0, return_counts=True)
         report.boundary_edges = int((edge_use == 1).sum())
         report.nonmanifold_edges = int((edge_use > 2).sum())
+        open_edges = unique_edges[edge_use == 1]
+        report.boundary_loops = (
+            len(graph.connected_components(open_edges, min_len=1)) if len(open_edges) else 0
+        )
         report.watertight, report.winding_consistent = graph.is_watertight(raw_edges)
         adjacency = trimesh.Trimesh(vertices=vertices, faces=topo_faces, process=False).face_adjacency
         groups = graph.connected_components(adjacency, nodes=np.arange(len(topo_faces)))
@@ -419,6 +426,96 @@ class CleanupOutcome:
     output_validation: ValidationReport
     steps: dict[str, Any]
     warnings: list[str]
+    # Topology after repair + floater removal, before smoothing/decimation: what the rest of the
+    # cleanup must preserve (floater removal legitimately deletes whole pieces and their holes).
+    reference_validation: ValidationReport | None = None
+    # Topology safety gate decision (see ``evaluate_safety_gate``).
+    safety_gate: dict[str, Any] = field(default_factory=dict)
+
+
+# Topology safety gate. Marching-cubes meshes are closed except where the extraction box cuts
+# them, and cleanup must not open or tear the surface. Pre-existing defects are allowed; only
+# increases are judged, and any increase rejects the cleaned mesh:
+# - new open (boundary) edges, or new boundary loops (holes; see ``ValidationReport.boundary_loops``);
+# - new non-manifold edges (surfaces folded onto each other, typically by decimating thin parts).
+GATE_MAX_NEW_BOUNDARY_EDGES = 0
+GATE_MAX_NEW_BOUNDARY_LOOPS = 0
+GATE_MAX_NEW_NONMANIFOLD_EDGES = 0
+_GATE_FIELDS = (
+    "faces",
+    "boundary_edges",
+    "boundary_loops",
+    "nonmanifold_edges",
+    "components",
+    "closed_components",
+    "watertight",
+)
+
+
+def evaluate_safety_gate(
+    input_validation: ValidationReport,
+    reference_validation: ValidationReport,
+    output_validation: ValidationReport,
+) -> dict[str, Any]:
+    """Accept or reject a cleanup result from before/after topology (pure; no mesh access).
+
+    New edges are counted against both the input and the post-floater-removal reference: floater
+    removal deletes whole pieces (with any holes they had), so comparing only with the input
+    could hide holes opened later by decimation behind holes that were removed.
+    """
+    stages = {
+        "input": input_validation,
+        "reference_after_floater_removal": reference_validation,
+        "output": output_validation,
+    }
+    metrics = {name: {key: getattr(report, key) for key in _GATE_FIELDS} for name, report in stages.items()}
+    new_boundary = output_validation.boundary_edges - min(
+        input_validation.boundary_edges, reference_validation.boundary_edges
+    )
+    new_loops = output_validation.boundary_loops - min(
+        input_validation.boundary_loops, reference_validation.boundary_loops
+    )
+    new_nonmanifold = output_validation.nonmanifold_edges - min(
+        input_validation.nonmanifold_edges, reference_validation.nonmanifold_edges
+    )
+    reasons: list[str] = []
+    if new_boundary > GATE_MAX_NEW_BOUNDARY_EDGES:
+        reasons.append(
+            f"cleanup opened {new_boundary} new boundary edges: output has "
+            f"{output_validation.boundary_edges}, input {input_validation.boundary_edges}, "
+            f"after floater removal {reference_validation.boundary_edges}"
+        )
+    if new_loops > GATE_MAX_NEW_BOUNDARY_LOOPS:
+        # Fewer open edges overall can hide a new hole when decimation also shortens an existing
+        # rim (e.g. where the extraction box cut the surface); new loops cannot be hidden that way.
+        reasons.append(
+            f"cleanup opened {new_loops} new holes (boundary loops): output has "
+            f"{output_validation.boundary_loops}, input {input_validation.boundary_loops}, "
+            f"after floater removal {reference_validation.boundary_loops}"
+        )
+    if new_nonmanifold > GATE_MAX_NEW_NONMANIFOLD_EDGES:
+        reasons.append(
+            f"cleanup added {new_nonmanifold} new non-manifold edges: output has "
+            f"{output_validation.nonmanifold_edges}, input {input_validation.nonmanifold_edges}, "
+            f"after floater removal {reference_validation.nonmanifold_edges}"
+        )
+    return {
+        "decision": "rejected" if reasons else "accepted",
+        "reasons": reasons,
+        "rules": {
+            "max_new_boundary_edges": GATE_MAX_NEW_BOUNDARY_EDGES,
+            "max_new_boundary_loops": GATE_MAX_NEW_BOUNDARY_LOOPS,
+            "max_new_nonmanifold_edges": GATE_MAX_NEW_NONMANIFOLD_EDGES,
+            "baseline": "the lower of the input and the after-floater-removal counts",
+        },
+        "new_boundary_edges": int(max(new_boundary, 0)),
+        "new_boundary_loops": int(max(new_loops, 0)),
+        "new_nonmanifold_edges": int(max(new_nonmanifold, 0)),
+        "closed_components_opened": int(
+            max(reference_validation.closed_components - output_validation.closed_components, 0)
+        ),
+        "metrics": metrics,
+    }
 
 
 def clean_mesh(source: trimesh.Trimesh, params: CleanupParameters) -> CleanupOutcome:
@@ -440,6 +537,8 @@ def clean_mesh(source: trimesh.Trimesh, params: CleanupParameters) -> CleanupOut
             "All geometry was below the floater threshold "
             f"({params.min_component_faces} faces); lower MESH_CLEANUP_MIN_COMPONENT_FACES."
         )
+    # Measurement only (no geometry change): the topology the remaining steps must preserve.
+    reference_validation = validate_mesh(mesh)
     steps["orientation"] = orient_components(mesh)
     if steps["orientation"]["zero_volume_bodies"]:
         warnings.append(
@@ -509,4 +608,7 @@ def clean_mesh(source: trimesh.Trimesh, params: CleanupParameters) -> CleanupOut
         )
     if output_validation.invalid_face_indices or output_validation.nonfinite_vertices:
         raise MeshCleanupError("Cleaned mesh still contains invalid indices or NaN/inf vertices.")
-    return CleanupOutcome(mesh, input_validation, output_validation, steps, warnings)
+    gate = evaluate_safety_gate(input_validation, reference_validation, output_validation)
+    return CleanupOutcome(
+        mesh, input_validation, output_validation, steps, warnings, reference_validation, gate
+    )

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.engines.mesh_cleanup import get_mesh_cleanup_engine
+from app.engines.mesh_diagnostics import summarize as summarize_diagnostics
 from app.engines.mesh_cleanup.base import MeshCleanupEngine, MeshCleanupResult
 from app.jobs.repository import JobRepository
 from app.models.job import Job, utc_now_iso
@@ -37,7 +38,36 @@ def cleanup_summary(report: dict[str, Any]) -> dict[str, Any]:
             for key in ("usable", "watertight", "winding_consistent", "components", "problems")
         },
         "warnings": report["warnings"],
+        **_gate_and_clipping(report),
     }
+
+
+def _gate_and_clipping(report: dict[str, Any]) -> dict[str, Any]:
+    """Compact safety-gate decision, clipping verdicts and fallback (absent on older reports)."""
+    out: dict[str, Any] = {}
+    gate = report.get("safety_gate")
+    if gate:
+        out["safety_gate"] = {
+            key: gate.get(key)
+            for key in (
+                "decision", "reasons", "new_boundary_edges", "new_boundary_loops", "new_nonmanifold_edges",
+                "closed_components_opened",
+            )
+        }
+        out["safety_gate"]["topology"] = {
+            stage: {k: values.get(k) for k in ("faces", "boundary_edges", "boundary_loops", "nonmanifold_edges")}
+            for stage, values in (gate.get("metrics") or {}).items()
+        }
+    clipping = report.get("clipping")
+    if clipping:
+        out["clipping"] = {
+            "box_note": clipping.get("box_note"),
+            "input": summarize_diagnostics(clipping.get("input") or {}),
+            "output": summarize_diagnostics(clipping.get("output") or {}),
+        }
+    if report.get("fallback"):
+        out["fallback"] = report["fallback"]
+    return out
 
 
 class MeshCleanupService:
@@ -92,6 +122,13 @@ class MeshCleanupService:
             raise MeshCleanupError(result.message)
 
         summary = cleanup_summary(result.data)
+        if summary["status"] == "rejected":
+            # The rejected result is never exported; keep pointing at the last accepted cleanup
+            # (its files are never deleted), as a failure does.
+            previous = job.mesh_cleanup or {}
+            summary["previous_success"] = (
+                previous if previous.get("status") == "succeeded" else previous.get("previous_success")
+            )
         self._repository.update(job_id, mesh_cleanup=summary)
         return {"job_id": job_id, **summary}
 

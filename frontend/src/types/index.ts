@@ -72,6 +72,27 @@ export interface JobOutputs {
   exports: Record<string, string[]>;
 }
 
+/**
+ * Stage 6 statuses recorded in the job's `mesh_cleanup.status` by the backend:
+ * - "succeeded": the cleaned mesh passed the topology safety gate and is exported;
+ * - "rejected": cleanup ran but the safety gate rejected it (new holes or non-manifold edges),
+ *   so the original Stage 5 mesh is exported;
+ * - "failed": cleanup could not complete, so the original Stage 5 mesh is exported.
+ */
+export type MeshCleanupStatus = "succeeded" | "rejected" | "failed";
+
+export interface MeshCleanupInfo {
+  status: MeshCleanupStatus;
+  /** Job-relative Stage 5 run directory the cleanup ran on (succeeded/rejected). */
+  sourceDir: string | null;
+  /** Job-relative Stage 5 mesh path a failed cleanup ran on. */
+  sourceMeshPath: string | null;
+  /** Failure message (failed). */
+  error: string | null;
+  /** Safety-gate rejection reasons (rejected); technical, shown only on request. */
+  gateReasons: string[];
+}
+
 export interface Job {
   id: string;
   name: string;
@@ -100,8 +121,10 @@ export interface Job {
   cloud?: CloudJobState;
   /** Job-relative Stage 5 GLB path, when a mesh has been generated. */
   meshPath?: string | null;
-  /** Stage 6 outcome: "succeeded" | "failed" | null when cleanup has not run. */
-  meshCleanupStatus?: string | null;
+  /** Stage 6 outcome; null when cleanup has not run (or reported a status this UI does not know). */
+  meshCleanupStatus?: MeshCleanupStatus | null;
+  /** Stage 6 details used to explain which mesh was exported; null when cleanup has not run. */
+  meshCleanup?: MeshCleanupInfo | null;
   vertexCount?: number;
   triangleCount?: number;
   images?: number;

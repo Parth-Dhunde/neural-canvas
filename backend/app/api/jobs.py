@@ -83,6 +83,7 @@ def _to_response(job: Job, manager: JobManagerImpl) -> JobResponse:
         mesh_formats=job.mesh_formats,
         vertex_count=job.vertex_count,
         triangle_count=job.triangle_count,
+        mesh_diagnostics=job.mesh_diagnostics,
         mesh_cleanup=job.mesh_cleanup,
         exports=job.exports,
     )
