@@ -34,7 +34,8 @@ ERRORS: dict[str, tuple[int, str]] = {
     "NC030": (409, "The worker no longer holds this job's lease."),
     "NC032": (409, "This job no longer accepts uploads."),
     "NC033": (409, "Upload at least one image before starting."),
-    "NC034": (409, "Some uploads have not finished. Retry or remove them before starting."),
+    "NC034": (409, "Some uploads have not finished. Retry those files (upload the same files again), "
+                   "or wait for them to expire, before starting reconstruction."),
     "NC035": (409, "Not every output has been uploaded yet."),
     "NC036": (409, "Add more photos before starting: a reconstruction needs at least the minimum number of photos from different directions."),
     "NC037": (409, "Only a failed or cancelled job can be retried."),

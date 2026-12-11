@@ -17,6 +17,8 @@ STAGES = (
     (5, "Mesh Generation"), (6, "Mesh Cleanup"), (7, "Export"),
 )
 ACTIVE_STATUSES = ("queued", "running", "paused")
+# Names listed in a job's ``uploads_unfinished`` (the count is always exact).
+MAX_UNFINISHED_NAMES = 50
 
 
 def too_few_photos_message(count: int, minimum: int) -> str:
@@ -42,9 +44,33 @@ def base_stages(upload_done: bool) -> list[dict[str, Any]]:
     return stages
 
 
-def job_response(row: dict, originals: list[str]) -> dict[str, Any]:
+def unfinished_uploads(names: list[str]) -> dict[str, Any]:
+    """Original uploads that are still ``pending`` (in flight, or awaiting a retry or expiry)."""
+    return {"count": len(names), "files": names[:MAX_UNFINISHED_NAMES],
+            "truncated": len(names) > MAX_UNFINISHED_NAMES}
+
+
+def unfinished_message(names: list[str]) -> str:
+    """Why a job cannot start yet; the same rule the database enforces (NC034)."""
+    shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    plural = len(names) != 1
+    return (f"{len(names)} upload{'s' if plural else ''} unfinished: {shown}. "
+            f"Retry {'these files' if plural else 'this file'} (upload the same "
+            f"{'files' if plural else 'file'} again), or wait for {'them' if plural else 'it'} to expire, "
+            "before starting reconstruction.")
+
+
+def _upload_incomplete(stages: list[dict[str, Any]], committed: int, unfinished: int) -> list[dict[str, Any]]:
+    """The Upload stage is not complete while any original upload is unfinished."""
+    progress = min(99, (100 * committed) // max(committed + unfinished, 1))
+    return [{**stage, "status": "waiting", "progress": progress, "completed_at": None}
+            if stage.get("id") == 1 else stage for stage in stages]
+
+
+def job_response(row: dict, originals: list[str], unfinished: list[str] | None = None) -> dict[str, Any]:
     view = dict(row.get("job_view") or {})
-    upload_done = bool(originals)
+    unfinished = list(unfinished or [])
+    upload_done = bool(originals) and not unfinished
     status = row["status"]
     if not view:
         stages = base_stages(upload_done)
@@ -64,7 +90,10 @@ def job_response(row: dict, originals: list[str]) -> dict[str, Any]:
         "created_at": _iso(row["created_at"]), "image_count": len(originals),
         "image_filenames": originals, "uploaded_at": _iso(row.get("uploads_locked_at")) or view.get("uploaded_at"),
         "last_error": row.get("last_error") if status in ("failed", "cancelled") or row.get("last_error") else view.get("last_error"),
+        "uploads_unfinished": unfinished_uploads(unfinished),
     })
+    if unfinished:
+        view["stages"] = _upload_incomplete(list(view.get("stages") or []), len(originals), len(unfinished))
     if status in ("completed", "failed", "cancelled"):
         view["completed_at"] = _iso(row.get("completed_at")) or view.get("completed_at")
     if status == "queued":
@@ -82,16 +111,19 @@ def job_response(row: dict, originals: list[str]) -> dict[str, Any]:
     return view
 
 
-def pipeline_response(row: dict, upload_done: bool) -> dict[str, Any]:
+def pipeline_response(row: dict, upload_done: bool, *, committed: int = 0,
+                      unfinished: list[str] | None = None) -> dict[str, Any]:
     view = row.get("pipeline_view")
     if view:
         result = {"stages": view.get("stages", []), "execution": dict(view.get("execution") or {})}
     else:
         result = {
             "stages": [{k: s[k] for k in ("id", "name", "status", "progress", "completed_at")}
-                       for s in base_stages(upload_done)],
+                       for s in base_stages(upload_done and not unfinished)],
             "execution": {"status": "idle", "current_stage_id": None, "last_error": None},
         }
+    if unfinished:
+        result["stages"] = _upload_incomplete(list(result["stages"]), committed, len(unfinished))
     execution = result["execution"]
     status = row["status"]
     if status != "running" and execution.get("status") in ("running", "paused"):

@@ -122,6 +122,24 @@ async def _originals(db: Database, job_ids: list[str]) -> dict[str, list[str]]:
     return result
 
 
+async def _unfinished(db: Database, job_ids: list[str]) -> dict[str, list[str]]:
+    """Original uploads still ``pending``: in flight, or waiting for a retry or for expiry.
+    ``submit_job`` refuses to queue a job while any exist (NC034)."""
+    if not job_ids:
+        return {}
+    rows = await query(
+        db,
+        """SELECT job_id, display_name FROM neuralcanvas.objects
+            WHERE job_id = ANY(%s) AND kind = 'original' AND state = 'pending'
+            ORDER BY display_name""",
+        (job_ids,),
+    )
+    result: dict[str, list[str]] = {job_id: [] for job_id in job_ids}
+    for row in rows:
+        result[row["job_id"]].append(row["display_name"])
+    return result
+
+
 async def _redirect_to(db: Database, store: ObjectStore, job_id: str, kind: str, selector: str,
                        filename: str | None = None) -> RedirectResponse:
     rows = await call(db, "download_target", job_id, kind, selector)
@@ -213,15 +231,18 @@ async def create_job(body: JobCreate, db: Database = Depends(get_db),
 @owner.get("/api/jobs")
 async def list_jobs(db: Database = Depends(get_db)) -> dict:
     rows = await query(db, "SELECT * FROM neuralcanvas.jobs WHERE delete_requested_at IS NULL ORDER BY created_at DESC")
-    originals = await _originals(db, [r["id"] for r in rows])
-    jobs = [views.job_response(r, originals.get(r["id"], [])) for r in rows]
+    ids = [r["id"] for r in rows]
+    originals = await _originals(db, ids)
+    unfinished = await _unfinished(db, ids)
+    jobs = [views.job_response(r, originals.get(r["id"], []), unfinished.get(r["id"], [])) for r in rows]
     return {"jobs": jobs, "total": len(jobs)}
 
 
 @owner.get("/api/jobs/{job_id}")
 async def get_job(job_id: str, db: Database = Depends(get_db)) -> dict:
     row = await _job_row(db, job_id)
-    return views.job_response(row, (await _originals(db, [job_id]))[job_id])
+    return views.job_response(row, (await _originals(db, [job_id]))[job_id],
+                              (await _unfinished(db, [job_id]))[job_id])
 
 
 async def _delete(db: Database, job_id: str) -> dict:
@@ -265,7 +286,9 @@ async def legacy_upload(job_id: str) -> None:
 @owner.get("/api/jobs/{job_id}/pipeline")
 async def get_pipeline(job_id: str, db: Database = Depends(get_db)) -> dict:
     row = await _job_row(db, job_id)
-    return views.pipeline_response(row, bool((await _originals(db, [job_id]))[job_id]))
+    committed = (await _originals(db, [job_id]))[job_id]
+    return views.pipeline_response(row, bool(committed), committed=len(committed),
+                                   unfinished=(await _unfinished(db, [job_id]))[job_id])
 
 
 @owner.get("/api/jobs/{job_id}/logs")
@@ -310,6 +333,10 @@ async def start(job_id: str, request: Request, db: Database = Depends(get_db)) -
     row = await _job_row(db, job_id)
     retry = row["status"] in ("failed", "cancelled")
     if row["status"] in ("waiting", "failed", "cancelled"):
+        # Advisory, with the file names; submit_job/retry_job enforce the same rule (NC034).
+        unfinished = (await _unfinished(db, [job_id]))[job_id]
+        if unfinished:
+            raise HTTPException(409, views.unfinished_message(unfinished))
         minimum = (await query(db, "SELECT min_files_per_job FROM neuralcanvas.limits"))[0]["min_files_per_job"]
         committed = len((await _originals(db, [job_id]))[job_id])
         if committed < minimum:

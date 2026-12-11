@@ -72,6 +72,14 @@ export interface JobOutputs {
   exports: Record<string, string[]>;
 }
 
+/** Cloud mode: original uploads that have not finished (in flight, or awaiting a retry). */
+export interface UploadsUnfinished {
+  count: number;
+  /** Up to 50 names; `truncated` when there are more. */
+  files: string[];
+  truncated: boolean;
+}
+
 /**
  * Stage 6 statuses recorded in the job's `mesh_cleanup.status` by the backend:
  * - "succeeded": the cleaned mesh passed the topology safety gate and is exported;
@@ -123,6 +131,8 @@ export interface Job {
   meshPath?: string | null;
   /** Stage 6 outcome; null when cleanup has not run (or reported a status this UI does not know). */
   meshCleanupStatus?: MeshCleanupStatus | null;
+  /** Cloud mode: uploads the backend has not finished; the job cannot start while any remain. */
+  uploadsUnfinished?: UploadsUnfinished | null;
   /** Stage 6 details used to explain which mesh was exported; null when cleanup has not run. */
   meshCleanup?: MeshCleanupInfo | null;
   vertexCount?: number;

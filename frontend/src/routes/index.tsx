@@ -15,6 +15,7 @@ import { JobStatusNotice } from "@/components/pipeline/JobStatusNotice";
 import { QueuePanel } from "@/components/pipeline/QueuePanel";
 import { CLOUD_MODE } from "@/lib/cloudMode";
 import { startBlockedByPhotos } from "@/lib/photoRules";
+import { startReadiness } from "@/lib/startReadiness";
 import {
   backendUnavailableReasonFor,
   cancelCurrentPipeline,
@@ -101,7 +102,19 @@ function Dashboard() {
     currentJob && pipeline[2]?.status !== "completed"
       ? startBlockedByPhotos(imageCount, minPhotos)
       : null;
-  const startReason = offlineReason ?? photoBlock;
+  // One rule for all three start buttons: never offer a start the backend will refuse.
+  const readiness = startReadiness({
+    hasJob: Boolean(currentJob),
+    offlineReason,
+    uploading: upload.status === "uploading",
+    unfinished: currentJob?.uploadsUnfinished,
+    photoBlock,
+    imageCount,
+    pipelineReady,
+    pipelineRunning,
+    pipelineComplete,
+  });
+  const startReason = readiness.blockReason;
 
   function terminalTime(): string {
     const d = new Date();
@@ -115,6 +128,12 @@ function Dashboard() {
   async function handleStartReconstruction() {
     if (offlineReason) {
       toast.error("Cannot start reconstruction", { description: offlineReason });
+      return;
+    }
+    if (readiness.blockReason && readiness.blockReason !== photoBlock) {
+      // Uploading, or uploads the backend has not finished (it would refuse the start).
+      logTerminal("error", readiness.blockReason, currentJob?.id);
+      toast.error("Cannot start reconstruction", { description: readiness.blockReason });
       return;
     }
     if (!currentJob) {
@@ -200,9 +219,7 @@ function Dashboard() {
               onClick={() => setConfirmStart("header")}
               loading={starting}
               reason={startReason}
-              disabled={
-                !currentJob || upload.status === "uploading" || pipelineRunning || pipelineComplete
-              }
+              disabled={readiness.headerDisabled}
               title={pipelineComplete ? "Every stage of this job has completed" : undefined}
             >
               {starting ? (
@@ -303,7 +320,16 @@ function Dashboard() {
               {photoBlock}
             </p>
           )}
-          {currentJob && !photoBlock && imageCount > 0 && !pipelineRunning && !pipelineComplete && (
+          {currentJob && readiness.unfinishedMessage && (
+            <p
+              className="mt-3 text-[11.5px] leading-relaxed text-warning"
+              role="status"
+              data-testid="unfinished-uploads"
+            >
+              {readiness.unfinishedMessage}
+            </p>
+          )}
+          {currentJob && readiness.showReady && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="mono text-[11.5px] text-success">
                 {imageCount} photos on {currentJob.id} · ready to reconstruct
@@ -311,7 +337,8 @@ function Dashboard() {
               <ButtonPro
                 size="sm"
                 variant="warm"
-                reason={offlineReason}
+                reason={startReason}
+                disabled={readiness.inlineDisabled}
                 onClick={() => setConfirmStart("header")}
               >
                 <Play className="h-3 w-3" /> Start reconstruction
@@ -389,7 +416,7 @@ function Dashboard() {
                 size="sm"
                 variant="bronze"
                 reason={startReason}
-                disabled={!pipelineReady || pipelineRunning || pipelineComplete}
+                disabled={readiness.panelDisabled}
                 onClick={() => setConfirmStart("panel")}
                 title="Runs every remaining stage in order"
               >

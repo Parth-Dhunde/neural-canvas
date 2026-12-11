@@ -6,6 +6,7 @@ import type {
   MeshCleanupInfo,
   MeshCleanupStatus,
   TrainingMetrics,
+  UploadsUnfinished,
 } from "@/types";
 
 export interface TrainingMetricsApi {
@@ -50,6 +51,7 @@ export interface JobApiResponse {
   image_filenames?: string[];
   mesh_path?: string | null;
   mesh_cleanup?: MeshCleanupApi | null;
+  uploads_unfinished?: { count?: number; files?: string[]; truncated?: boolean } | null;
   vertex_count?: number;
   triangle_count?: number;
 }
@@ -77,6 +79,16 @@ export function mapMeshCleanup(api: MeshCleanupApi | null | undefined): MeshClea
     error: api.error ?? null,
     gateReasons: (api.safety_gate?.reasons ?? []).filter((r): r is string => typeof r === "string"),
   };
+}
+
+/** Cloud mode's `uploads_unfinished`; null when absent (local mode) or nothing is unfinished. */
+export function mapUploadsUnfinished(
+  api: JobApiResponse["uploads_unfinished"],
+): UploadsUnfinished | null {
+  const count = Math.max(0, Math.floor(Number(api?.count ?? 0)) || 0);
+  if (!api || count === 0) return null;
+  const files = (api.files ?? []).filter((f): f is string => typeof f === "string");
+  return { count, files, truncated: Boolean(api.truncated) || files.length < count };
 }
 
 export interface JobListApiResponse {
@@ -149,6 +161,7 @@ export function mapJobFromApi(api: JobApiResponse): Job {
     meshPath: api.mesh_path ?? null,
     meshCleanupStatus: mapMeshCleanup(api.mesh_cleanup)?.status ?? null,
     meshCleanup: mapMeshCleanup(api.mesh_cleanup),
+    uploadsUnfinished: mapUploadsUnfinished(api.uploads_unfinished),
     vertexCount: api.vertex_count ?? 0,
     triangleCount: api.triangle_count ?? 0,
     images: api.image_count ?? 0,
