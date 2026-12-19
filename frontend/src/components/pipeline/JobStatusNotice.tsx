@@ -63,7 +63,7 @@ export function JobStatusNotice({
         )}
       >
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.7} aria-hidden />
-        <div className="min-w-0 text-[12px] leading-relaxed">
+        <div className="min-w-0 text-sm leading-relaxed">
           <p className="font-medium text-ivory">{notice.title}</p>
           <p className="text-muted-foreground">{notice.detail}</p>
         </div>
@@ -88,7 +88,7 @@ export function JobStatusNotice({
           strokeWidth={1.7}
           aria-hidden
         />
-        <div className="min-w-0 text-[12px] leading-relaxed">
+        <div className="min-w-0 text-sm leading-relaxed">
           <p className="font-medium text-ivory">
             {explained.title}
             {failedStage ? (
@@ -97,7 +97,7 @@ export function JobStatusNotice({
           </p>
           <p className="text-muted-foreground">{explained.hint}</p>
           {detail && (
-            <p className="mono mt-1 break-words text-[10.5px] text-subtle">
+            <p className="mono mt-1 break-words text-xs text-subtle">
               {detail} <span className="text-subtle/80">(full log in the terminal)</span>
             </p>
           )}

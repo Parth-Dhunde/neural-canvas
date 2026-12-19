@@ -1,6 +1,6 @@
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Grid, Environment, Lightformer } from "@react-three/drei";
-import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { OrbitControls, Grid, Environment, Lightformer, ContactShadows } from "@react-three/drei";
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -30,6 +30,7 @@ export function ThreeViewer({
   manifestStatus,
   manifestError,
   onRetry,
+  onVariantChange,
 }: {
   className?: string;
   jobId: string | null;
@@ -38,6 +39,8 @@ export function ThreeViewer({
   manifestStatus: ExportsStatus;
   manifestError?: string | null;
   onRetry?: () => void;
+  /** Told which mesh variant is on screen, so the page can describe the displayed mesh. */
+  onVariantChange?: (variant: MeshVariant | null) => void;
 }) {
   const viewer = useAppStore((s) => s.viewer);
   const setViewer = useAppStore((s) => s.setViewer);
@@ -54,8 +57,19 @@ export function ThreeViewer({
 
   useEffect(() => setRequestedVariant(null), [jobId]);
 
+  // Reset returns to the state OrbitControls saved when it mounted, before the model was
+  // framed. Point that saved target at the framed model's centre so Reset matches the initial
+  // view (camera position and zoom keep their saved defaults).
+  useEffect(() => {
+    controlsRef.current?.target0.set(0, modelHeight / 2, 0);
+  }, [modelHeight]);
+
   const mesh = selectViewerMesh(manifest, requestedVariant);
   const variants = viewableVariants(manifest);
+  const shownVariant = mesh?.variant ?? null;
+  useEffect(() => {
+    onVariantChange?.(shownVariant);
+  }, [shownVariant, onVariantChange]);
   const meshUrl = mesh
     ? `${buildUrl(mesh.url, backendUrl)}?v=${encodeURIComponent(mesh.version)}`
     : null;
@@ -124,7 +138,7 @@ export function ThreeViewer({
       ref={containerRef}
       className={cn("relative flex h-full w-full flex-col overflow-hidden bg-viewport", className)}
     >
-      <div className="hairline-b absolute inset-x-0 top-0 z-10 flex h-9 items-center gap-1.5 overflow-x-auto bg-background/70 px-2 backdrop-blur pointer-coarse:h-12">
+      <div className="hairline-b absolute inset-x-0 top-0 z-10 @container flex h-11 items-center gap-1.5 overflow-x-auto bg-background/75 px-2.5 backdrop-blur pointer-coarse:h-12">
         <ViewerBtn
           icon={Box}
           active={viewer.wireframe}
@@ -149,14 +163,14 @@ export function ThreeViewer({
           onClick={() => void containerRef.current?.requestFullscreen?.().catch(() => {})}
         />
         <div className="flex-1" />
-        <div className="mono hidden truncate text-[10px] uppercase tracking-widest text-subtle sm:block">
+        <div className="mono hidden min-w-0 truncate text-xs uppercase tracking-[0.08em] text-subtle @[860px]:block">
           {label}
         </div>
         {variants.length > 1 && mesh && (
           <div
             role="radiogroup"
             aria-label="Mesh version"
-            className="ml-2 flex items-center gap-0.5 rounded-sm border border-border bg-surface-2 p-0.5"
+            className="ml-1 flex shrink-0 items-center gap-0.5 rounded-sm border border-border bg-surface-2 p-0.5"
           >
             {variants.map((variant) => (
               <button
@@ -165,7 +179,7 @@ export function ThreeViewer({
                 aria-checked={mesh.variant === variant}
                 onClick={() => setRequestedVariant(variant)}
                 className={cn(
-                  "mono rounded-sm px-1.5 py-0.5 text-[10px] uppercase tracking-widest transition-colors",
+                  "mono rounded-[4px] px-1.5 py-1 text-xs uppercase tracking-[0.06em] transition-colors duration-150",
                   mesh.variant === variant
                     ? "bg-selected/15 text-selected"
                     : "text-muted-foreground hover:text-ivory",
@@ -177,7 +191,7 @@ export function ThreeViewer({
           </div>
         )}
         {variants.length === 1 && mesh && (
-          <span className="mono ml-2 rounded-sm border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-widest text-muted-foreground">
+          <span className="mono ml-2 rounded-sm border border-border px-2 py-1 text-xs uppercase tracking-[0.08em] text-muted-foreground">
             {mesh.variant}
           </span>
         )}
@@ -186,9 +200,9 @@ export function ThreeViewer({
           <a
             href={downloadUrl}
             download
-            className="flex h-6 shrink-0 items-center gap-1.5 rounded-sm border border-border px-2 text-[10px] uppercase tracking-widest text-muted-foreground hover:border-border-strong hover:text-ivory pointer-coarse:h-10"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface-2/60 px-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground transition-colors duration-150 hover:border-border-strong hover:bg-surface-3 hover:text-ivory pointer-coarse:h-10"
           >
-            <Download className="h-3 w-3" strokeWidth={1.6} />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
             Export
           </a>
         ) : (
@@ -196,12 +210,12 @@ export function ThreeViewer({
         )}
       </div>
 
-      <div className="absolute left-3 top-12 z-10 pointer-coarse:top-14">
+      <div className="absolute left-3 top-14 z-10 pointer-coarse:top-15">
         <div className="label-caps">Perspective · 35 mm</div>
       </div>
 
       {viewer.showStats && model.kind === "loaded" && (
-        <div className="mono absolute right-3 top-12 z-10 rounded-sm border border-border bg-background/70 p-2.5 text-[10px] backdrop-blur">
+        <div className="mono nc-fade-in absolute right-3 top-14 z-10 rounded-sm border border-border bg-background/75 p-3 text-xs backdrop-blur">
           <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-muted-foreground">
             <span>mesh</span>
             <span className="text-ivory">{mesh?.variant}</span>
@@ -213,7 +227,7 @@ export function ThreeViewer({
         </div>
       )}
 
-      <div className="mono pointer-events-none absolute right-3 bottom-3 z-10 max-w-[60%] text-right text-[10px] text-subtle">
+      <div className="mono pointer-events-none absolute right-3 bottom-3 z-10 max-w-[60%] rounded-sm bg-background/55 px-2 py-1 text-right text-xs text-muted-foreground backdrop-blur">
         <span className="pointer-coarse:hidden">
           Drag to rotate · scroll to zoom · right-drag to pan
         </span>
@@ -222,10 +236,10 @@ export function ThreeViewer({
         </span>
       </div>
 
-      <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-sm border border-border bg-background/70 px-2 py-1 backdrop-blur">
-        <span className="mono text-[10px] text-destructive">X</span>
-        <span className="mono text-[10px] text-success">Y</span>
-        <span className="mono text-[10px] text-info">Z</span>
+      <div className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-sm border border-border bg-background/75 px-2.5 py-1 backdrop-blur">
+        <span className="mono text-xs font-semibold text-destructive">X</span>
+        <span className="mono text-xs font-semibold text-success">Y</span>
+        <span className="mono text-xs font-semibold text-info">Z</span>
       </div>
 
       <div className="relative h-full w-full">
@@ -244,9 +258,12 @@ export function ThreeViewer({
             {/* Keyed by theme: R3F builds these from constructor args, which do not update in place. */}
             <color key={`bg-${theme}`} attach="background" args={[scene.background]} />
             <fog key={`fog-${theme}`} attach="fog" args={[scene.background, 9, 24]} />
-            <ambientLight intensity={0.35} />
-            <directionalLight position={[5, 8, 4]} intensity={1.4} color={scene.key} />
-            <directionalLight position={[-5, 4, -4]} intensity={0.5} color={scene.rim} />
+            {/* Neutral three-point studio lighting: white key, cool fill, neutral rim. No tinted
+                lights, so the model keeps its own reconstructed colours. */}
+            <hemisphereLight args={[scene.sky, scene.ground, 0.55]} />
+            <directionalLight position={[5, 8, 4]} intensity={1.55} color={scene.key} />
+            <directionalLight position={[-6, 3, 3]} intensity={0.45} color={scene.fill} />
+            <directionalLight position={[-3, 5, -6]} intensity={0.75} color={scene.rim} />
             {/* Local studio environment: rendered in-scene, no network fetch (the former
                 preset loaded an HDR from a CDN and blocked the whole scene until it arrived). */}
             <Environment resolution={64} frames={1}>
@@ -264,19 +281,36 @@ export function ThreeViewer({
                 scale={[10, 2, 1]}
               />
             </Environment>
+            {/* Presentation-only ground: its own unlit material (never the model's), a neutral
+                tone distinct from the background, fading out radially so it has no hard edge. */}
+            <GroundDisc key={`ground-${theme}`} color={scene.floor} />
             <Grid
               args={[30, 30]}
               cellSize={0.3}
-              cellThickness={0.5}
+              cellThickness={0.6}
               cellColor={scene.cell}
               sectionSize={1.5}
-              sectionThickness={0.8}
+              sectionThickness={1}
               sectionColor={scene.section}
-              fadeDistance={18}
-              fadeStrength={1}
+              fadeDistance={16}
+              fadeStrength={1.2}
               infiniteGrid
-              position={[0, 0, 0]}
+              position={[0, 0.001, 0]}
             />
+            {/* Soft contact shadow under the model: separates it from the floor. Rendered once
+                after the model is framed (the model is static; only the camera moves). */}
+            {model.kind === "loaded" && (
+              <ContactShadows
+                key={`shadow-${meshUrl}-${retryKey}`}
+                position={[0, 0.002, 0]}
+                scale={FRAMED_SIZE * 2.6}
+                resolution={512}
+                far={FRAMED_SIZE}
+                blur={2.2}
+                opacity={scene.shadow}
+                frames={1}
+              />
+            )}
             {/* Grid and lights render immediately; the model appears once loaded. The boundary only
                 guards against render-time errors (load errors are handled in the effect above). */}
             {readyScene && (
@@ -333,24 +367,80 @@ export function ThreeViewer({
   );
 }
 
-/** Three.js scene colors per theme (WebGL cannot read CSS tokens directly). */
+/**
+ * Three.js scene colors per theme (WebGL cannot read CSS tokens directly). Neutral, low-chroma
+ * charcoal/slate (dark) and soft gray (light) so the scene never shares a hue with the warm
+ * beige, brown and green tones typical of reconstructed meshes. `background` matches the
+ * theme's --viewport token; floor, grid lines and section lines step away from it in value.
+ */
 const SCENE_COLORS = {
   dark: {
-    // Matches the dark theme's --viewport (blue-tinted graphite).
-    background: "#0c0f14",
-    key: "#f4ece0",
-    rim: "#c8875a",
-    cell: "#252a32",
-    section: "#3a414c",
+    background: "#21262b", // oklch(0.265 0.012 255)
+    floor: "#2c3137",
+    cell: "#3b4047",
+    section: "#565c64",
+    key: "#ffffff",
+    fill: "#d6deea",
+    rim: "#eef2f8",
+    sky: "#dfe5ee",
+    ground: "#2a2c30",
+    shadow: 0.6,
   },
   light: {
-    background: "#ebe4d8",
-    key: "#fffaf2",
-    rim: "#a8653c",
-    cell: "#d4c9b8",
-    section: "#ab9d89",
+    background: "#d3d6da", // oklch(0.875 0.006 250)
+    floor: "#c5c9ce",
+    cell: "#b1b6bc",
+    section: "#8a9098",
+    key: "#ffffff",
+    fill: "#e2e8f0",
+    rim: "#ffffff",
+    sky: "#ffffff",
+    ground: "#9a9da2",
+    shadow: 0.42,
   },
 } as const;
+
+/** Radius of the visible floor, in scene units (the framed model is FRAMED_SIZE across). */
+const FLOOR_RADIUS = 7;
+
+/** Flat floor under the model with a radial alpha fade (presentation only; unlit). */
+function GroundDisc({ color }: { color: string }) {
+  const alphaMap = useMemo(() => {
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const gradient = ctx.createRadialGradient(
+        size / 2,
+        size / 2,
+        0,
+        size / 2,
+        size / 2,
+        size / 2,
+      );
+      gradient.addColorStop(0, "#fff");
+      gradient.addColorStop(0.45, "#fff");
+      gradient.addColorStop(1, "#000");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+    }
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+  useEffect(() => () => alphaMap.dispose(), [alphaMap]);
+  return (
+    <mesh rotation-x={-Math.PI / 2} position={[0, -0.002, 0]} renderOrder={-1}>
+      <circleGeometry args={[FLOOR_RADIUS, 64]} />
+      <meshBasicMaterial
+        color={color}
+        alphaMap={alphaMap}
+        transparent
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
 
 function GLBModel({
   scene,
@@ -467,13 +557,13 @@ function ViewerBtn({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex h-6 shrink-0 items-center gap-1.5 rounded-sm border px-2 text-[10px] uppercase tracking-widest disabled:pointer-events-none disabled:opacity-45 pointer-coarse:h-10 pointer-coarse:px-2.5",
+        "flex h-8 shrink-0 items-center gap-1.5 rounded-sm border px-2 text-xs font-semibold uppercase tracking-[0.06em] transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:active:scale-100 pointer-coarse:h-10 pointer-coarse:px-3",
         active
           ? "border-selected/55 bg-selected/12 text-selected"
-          : "border-border text-muted-foreground hover:border-border-strong hover:text-ivory",
+          : "border-border bg-surface-2/60 text-muted-foreground hover:border-border-strong hover:bg-surface-3 hover:text-ivory",
       )}
     >
-      <Icon className="h-3 w-3" strokeWidth={1.6} />
+      <Icon className="h-3.5 w-3.5" strokeWidth={1.6} />
       {label}
     </button>
   );
@@ -501,7 +591,7 @@ function EmptyState({ hasJob }: { hasJob: boolean }) {
           <EyeOff className="h-6 w-6 text-subtle" strokeWidth={1.4} />
         </div>
         <div className="label-caps">No model loaded</div>
-        <div className="mono max-w-xs text-center text-[11px] text-subtle">
+        <div className="mono max-w-xs text-center text-xs text-subtle">
           {hasJob
             ? "This job has no mesh yet. Run the pipeline through Mesh Generation to view it here."
             : "Select a job with a completed reconstruction to preview its mesh."}
@@ -519,11 +609,11 @@ function ErrorState({ message, onRetry }: { message: string; onRetry?: () => voi
           <Eye className="h-6 w-6 text-destructive" strokeWidth={1.4} />
         </div>
         <div className="label-caps text-destructive">Failed to load mesh</div>
-        <div className="mono text-[11px] text-muted-foreground">{message}</div>
+        <div className="mono text-xs text-muted-foreground">{message}</div>
         {onRetry && (
           <button
             onClick={onRetry}
-            className="mono flex h-7 items-center gap-1.5 rounded-sm border border-border px-2.5 text-[11px] uppercase tracking-widest text-muted-foreground hover:border-border-strong hover:text-ivory"
+            className="mono flex h-7 items-center gap-1.5 rounded-sm border border-border px-2.5 text-xs uppercase tracking-widest text-muted-foreground hover:border-border-strong hover:text-ivory"
           >
             <RotateCw className="h-3 w-3" strokeWidth={1.6} />
             Retry

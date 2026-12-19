@@ -28,8 +28,8 @@ export function QueuePanel({ className }: { className?: string }) {
     >
       <div className="flex items-start gap-2.5">
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={1.7} aria-hidden />
-        <div className="min-w-0 space-y-1 text-[12px] leading-relaxed">
-          <p className="text-[13px] font-medium text-ivory">{display.headline}</p>
+        <div className="min-w-0 space-y-1 text-sm leading-relaxed">
+          <p className="text-base font-medium text-ivory">{display.headline}</p>
           {display.details.map((line) => (
             <p key={line} className="text-muted-foreground">
               {line}
@@ -45,9 +45,7 @@ export function QueuePanel({ className }: { className?: string }) {
           )}
           {display.estimate && <p className="text-ivory">{display.estimate}</p>}
           {updated && (
-            <p className="mono text-[10.5px] text-subtle">
-              Updated {updated} · refreshes automatically
-            </p>
+            <p className="mono text-xs text-subtle">Updated {updated} · refreshes automatically</p>
           )}
         </div>
       </div>

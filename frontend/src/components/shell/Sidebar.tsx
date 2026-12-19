@@ -109,19 +109,19 @@ export function Sidebar({
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
       >
-        <div className="hairline-b flex h-12 shrink-0 items-center gap-2.5 overflow-hidden px-4 lg:rail:justify-center lg:rail:px-0">
+        <div className="hairline-b flex h-14 shrink-0 items-center gap-3 overflow-hidden px-4 lg:rail:justify-center lg:rail:px-0">
           <BrandMark />
           <div className="flex min-w-0 flex-col leading-none lg:rail:hidden">
-            <span className="mono truncate text-[13px] font-semibold tracking-tight text-ivory">
+            <span className="mono truncate text-base font-semibold tracking-tight text-ivory">
               {APP_NAME}
             </span>
             <span className="label-caps mt-1">Workstation</span>
           </div>
         </div>
 
-        <nav className="flex-1 overflow-x-hidden overflow-y-auto p-2">
-          <div className="label-caps mb-2 px-2 pt-2 lg:rail:hidden">Workspace</div>
-          <ul className="space-y-0.5">
+        <nav className="flex-1 overflow-x-hidden overflow-y-auto p-2.5">
+          <div className="label-caps mb-2 px-2.5 pt-2 lg:rail:hidden">Workspace</div>
+          <ul className="space-y-1">
             {nav.map((item) => {
               const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
               const Icon = item.icon;
@@ -132,18 +132,18 @@ export function Sidebar({
                     aria-current={active ? "page" : undefined}
                     title={item.label}
                     className={cn(
-                      "group relative flex items-center gap-3 rounded-sm px-2.5 py-2 text-[13px] transition-colors pointer-coarse:min-h-11 lg:rail:justify-center lg:rail:px-0",
+                      "group relative flex min-h-10 items-center gap-3 rounded-sm px-3 py-2 text-base font-medium transition-[color,background-color,box-shadow] duration-150 pointer-coarse:min-h-11 lg:rail:justify-center lg:rail:px-0",
                       active
                         ? "nc-nav-active"
-                        : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+                        : "text-muted-foreground hover:bg-surface-2 hover:text-foreground active:bg-surface-3",
                     )}
                   >
                     {active && (
-                      <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-selected" />
+                      <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-selected" />
                     )}
                     <Icon
                       className={cn(
-                        "h-4 w-4 shrink-0",
+                        "h-[18px] w-[18px] shrink-0 transition-colors duration-150",
                         active ? "text-selected" : "text-subtle group-hover:text-foreground",
                       )}
                       strokeWidth={1.6}
@@ -158,7 +158,7 @@ export function Sidebar({
           <div className="lg:rail:hidden">
             <div className="label-caps mt-6 mb-2 px-2">Recent</div>
             {recentJobs.length === 0 ? (
-              <p className="px-2 text-[11px] text-muted-foreground">No recent jobs</p>
+              <p className="px-2.5 text-sm text-muted-foreground">No recent jobs</p>
             ) : (
               <ul className="space-y-0.5 px-1">
                 {recentJobs.map((job) => (
@@ -170,11 +170,11 @@ export function Sidebar({
                         void openExistingJob(job.id);
                         void navigate({ to: "/" });
                       }}
-                      className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                      className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm text-muted-foreground transition-colors duration-150 hover:bg-surface-2 hover:text-foreground"
                     >
                       <span
                         className={cn(
-                          "mono w-8 shrink-0 text-[10px]",
+                          "mono w-9 shrink-0 text-2xs font-semibold",
                           job.status === "running"
                             ? "text-selected"
                             : job.status === "completed"
@@ -204,10 +204,10 @@ export function Sidebar({
             className="nc-tile nc-chrome flex items-center gap-2 rounded-sm border border-border p-2.5 lg:rail:justify-center lg:rail:p-2"
             title={`${hardware.gpu} · ${hardware.status}`}
           >
-            <Cpu className="h-4 w-4 shrink-0 text-bronze" strokeWidth={1.6} />
+            <Cpu className="h-4 w-4 shrink-0 text-teal" strokeWidth={1.6} />
             <div className="min-w-0 flex-1 lg:rail:hidden">
-              <div className="mono truncate text-[11px] text-ivory">{hardware.gpu}</div>
-              <div className="mt-1 truncate text-[10px] text-subtle">{hardware.status}</div>
+              <div className="mono truncate text-xs text-ivory">{hardware.gpu}</div>
+              <div className="mt-1 truncate text-2xs text-subtle">{hardware.status}</div>
             </div>
           </div>
           <button
@@ -217,7 +217,7 @@ export function Sidebar({
             aria-expanded={!layout.collapsed}
             aria-controls="app-navigation"
             title={layout.collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[11px] tracking-widest text-subtle uppercase transition-colors hover:bg-surface-2 hover:text-ivory lg:flex lg:rail:justify-center lg:rail:px-0"
+            className="hidden min-h-9 w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-xs font-semibold tracking-[0.1em] text-subtle uppercase transition-colors hover:bg-surface-2 hover:text-ivory lg:flex lg:rail:justify-center lg:rail:px-0"
           >
             {layout.collapsed ? (
               <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.6} />
@@ -257,8 +257,8 @@ export function Sidebar({
 
 function BrandMark() {
   return (
-    <div className="relative grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border border-border-strong nc-tile shadow-[0_1px_0_oklch(1_0_0/0.06)_inset]">
-      <svg viewBox="0 0 24 24" className="h-4 w-4 text-bronze" fill="none" aria-hidden>
+    <div className="relative grid h-9 w-9 shrink-0 place-items-center rounded-md bg-gradient-to-br from-violet to-bronze shadow-[0_1px_0_oklch(1_0_0/0.25)_inset,0_6px_16px_-8px_var(--violet)]">
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] text-white" fill="none" aria-hidden>
         <path d="M4 6l8-3 8 3v12l-8 3-8-3V6z" stroke="currentColor" strokeWidth="1.4" />
         <path d="M4 6l8 3 8-3M12 9v12" stroke="currentColor" strokeWidth="1.4" />
       </svg>

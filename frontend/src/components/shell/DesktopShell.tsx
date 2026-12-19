@@ -61,7 +61,10 @@ export function DesktopShell({ children }: { children: ReactNode }) {
           <WorkerOfflineBanner />
           <CloudUsageBanner />
           <main className={cn("relative min-h-0 flex-1 overflow-auto", "nc-ambient nc-noise")}>
-            {children}
+            {/* Keyed by path so each page fades in on navigation (search changes do not remount). */}
+            <div key={pathname} className="nc-page-enter h-full">
+              {children}
+            </div>
           </main>
           <Terminal
             open={terminalOpen}
@@ -99,7 +102,7 @@ function StatusBar({
   return (
     // Below sm the credit wraps onto a second line instead of being clipped; from sm up the
     // bar keeps its single 24px row.
-    <footer className="nc-safe-x nc-safe-footer hairline-t nc-topbar nc-chrome nc-chrome-footer flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 overflow-hidden px-3 py-1 text-[10px] tracking-widest whitespace-nowrap text-subtle uppercase sm:h-6 sm:flex-nowrap sm:py-0">
+    <footer className="nc-safe-x nc-safe-footer hairline-t nc-topbar nc-chrome nc-chrome-footer flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 overflow-hidden px-3 py-1 text-2xs tracking-[0.1em] whitespace-nowrap text-subtle uppercase sm:h-7 sm:flex-nowrap sm:py-0">
       <div className="flex min-w-0 items-center gap-4">
         <span className="flex items-center gap-1.5">
           <span className={cn("inline-block h-1.5 w-1.5 rounded-full", TONE_DOT[api.tone])} />
@@ -127,7 +130,7 @@ function StatusBar({
 /** Creator credit; sentence case so it reads as a signature, not another status readout. */
 function Attribution() {
   return (
-    <p className="shrink-0 text-[10.5px] tracking-normal text-muted-foreground normal-case">
+    <p className="shrink-0 text-xs tracking-normal text-muted-foreground normal-case">
       © {COPYRIGHT_YEAR} Parth Dhunde
     </p>
   );

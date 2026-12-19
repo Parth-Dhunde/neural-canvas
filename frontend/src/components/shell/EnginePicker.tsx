@@ -45,9 +45,9 @@ export function EnginePicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Engine: ${selectedEngine}`}
-        className="flex h-8 items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 text-[12px] hover:border-border-strong"
+        className="flex h-8 items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 text-sm whitespace-nowrap transition-colors duration-150 hover:border-border-strong"
       >
-        <Layers3 className="h-3.5 w-3.5 text-bronze" strokeWidth={1.6} />
+        <Layers3 className="h-3.5 w-3.5 text-violet" strokeWidth={1.6} />
         <span className="text-ivory">{selectedEngine}</span>
         <ChevronDown className="h-3 w-3 text-subtle" />
       </button>
@@ -81,17 +81,17 @@ export function EnginePicker({
                   active ? "bg-selected/10" : available && "hover:bg-surface-2",
                 )}
               >
-                <span className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="flex items-center justify-between gap-2 text-sm">
                   <span className={available ? "text-ivory" : "text-subtle"}>{option.id}</span>
                   {active ? (
-                    <span className="mono text-[10px] text-bronze">ACTIVE</span>
+                    <span className="mono text-2xs text-violet">ACTIVE</span>
                   ) : available ? (
-                    <span className="mono text-[10px] text-success">AVAILABLE</span>
+                    <span className="mono text-2xs text-success">AVAILABLE</span>
                   ) : (
                     <WipBadge />
                   )}
                 </span>
-                <span className="text-[11px] leading-snug text-muted-foreground">
+                <span className="text-xs leading-snug text-muted-foreground">
                   {option.description}
                 </span>
               </button>

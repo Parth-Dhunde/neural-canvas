@@ -60,6 +60,8 @@ class JobResponse(BaseModel):
     pipeline_duration_seconds: float | None = None
     training_metrics: dict[str, Any] | None = None
     psnr_db: float | None = None
+    # Structured metrics by category (app.services.job_metrics); null when unavailable.
+    metrics: dict[str, Any] | None = None
     outputs: JobOutputsSummary = Field(default_factory=JobOutputsSummary)
     image_count: int = 0
     uploaded_at: str | None = None

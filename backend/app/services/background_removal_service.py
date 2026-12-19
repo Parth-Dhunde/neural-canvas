@@ -8,6 +8,7 @@ from app.core.logging import get_logger
 from app.engines.background_removal.base import BackgroundRemovalEngine
 from app.engines.background_removal import get_background_removal_engine
 from app.jobs.repository import JobRepository
+from app.models.job import utc_now_iso
 from app.jobs.structure import (
     SUPPORTED_IMAGE_EXTENSIONS,
     masked_images_path,
@@ -95,6 +96,15 @@ class BackgroundRemovalService:
             if on_progress is not None:
                 on_progress(round((index / total) * 100))
 
+        self._repository.update(
+            job_id,
+            background_removal={
+                "processed": processed,
+                "failed": failed,
+                "total": total,
+                "completed_at": utc_now_iso(),
+            },
+        )
         return {
             "job_id": job_id,
             "processed": processed,

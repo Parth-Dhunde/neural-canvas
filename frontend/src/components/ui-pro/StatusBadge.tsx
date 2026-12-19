@@ -31,9 +31,9 @@ export function StatusBadge({ status, className }: { status: BadgeStatus; classN
     },
     queued: {
       label: "Queued",
-      dot: "bg-subtle",
-      text: "text-subtle",
-      bg: "bg-surface-3",
+      dot: "bg-warning",
+      text: "text-warning",
+      bg: "bg-warning/10",
     },
     cancelled: {
       label: "Cancelled",
@@ -52,7 +52,7 @@ export function StatusBadge({ status, className }: { status: BadgeStatus; classN
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-sm border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-widest",
+        "inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-2xs font-semibold uppercase tracking-[0.1em]",
         s.bg,
         s.text,
         className,

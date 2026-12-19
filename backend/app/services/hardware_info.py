@@ -71,6 +71,29 @@ def collect_hardware_summary() -> HardwareSummary:
     )
 
 
+def gpu_identity() -> dict[str, str | None] | None:
+    """GPU name, driver and CUDA version of this machine, or ``None`` without ``nvidia-smi``.
+
+    Stage 4 records this with its training metrics, so a job shows the hardware it was
+    trained on rather than whatever machine is serving the page later.
+    """
+    if not shutil.which("nvidia-smi"):
+        return None
+    name, _util, _temp, _used, total, driver = _query_nvidia_smi()
+    if name == "N/A":
+        return None
+    try:
+        vram_total_gb = float(total)
+    except ValueError:
+        vram_total_gb = None
+    return {
+        "gpu": name,
+        "driver": None if driver == "N/A" else driver,
+        "cuda": _query_cuda_version(),
+        "vram_total_gb": vram_total_gb,
+    }
+
+
 def _format_status(cpu_util: str, gpu_util: str) -> str:
     if cpu_util != "N/A" and gpu_util != "N/A":
         return f"CPU {cpu_util} · GPU {gpu_util}"

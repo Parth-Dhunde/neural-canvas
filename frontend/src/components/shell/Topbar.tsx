@@ -29,7 +29,7 @@ export function Topbar({
         : "Waiting";
 
   return (
-    <header className="nc-safe-x nc-safe-top hairline-b relative z-50 flex h-12 shrink-0 items-center gap-2 nc-topbar nc-chrome px-2 sm:gap-3 sm:px-3 pointer-coarse:h-14">
+    <header className="nc-safe-x nc-safe-top hairline-b relative z-50 flex h-14 shrink-0 items-center gap-2 nc-topbar nc-chrome px-2 sm:gap-3 sm:px-3 pointer-coarse:h-14">
       <button
         type="button"
         onClick={onToggleNav}
@@ -58,18 +58,18 @@ export function Topbar({
 
       <EnginePicker className="hidden sm:block" />
 
-      <div className="hidden items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 py-1 md:flex">
+      <div className="hidden items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 py-1 whitespace-nowrap xl:flex">
         <Activity className="h-3.5 w-3.5 text-subtle" strokeWidth={1.6} />
-        <span className="label-caps !text-[9px]">Step</span>
+        <span className="label-caps">Step</span>
         {activeStep ? (
           <>
-            <span className="mono text-[12px] text-ivory">
+            <span className="mono text-sm text-ivory">
               {activeStep.id} / {pipeline.length} · {activeStep.name}
             </span>
-            <span className="mono text-[10px] text-subtle">{activeStep.progress}%</span>
+            <span className="mono text-2xs text-subtle">{activeStep.progress}%</span>
           </>
         ) : (
-          <span className="mono text-[12px] text-muted-foreground">
+          <span className="mono text-sm text-muted-foreground">
             {completedSteps} / {pipeline.length} · {idleLabel}
           </span>
         )}
@@ -95,7 +95,7 @@ export function Topbar({
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search jobs (opens the Jobs page)"
           placeholder="Search jobs… (Enter)"
-          className="mono h-8 w-full rounded-sm border border-border bg-surface-2 pl-8 pr-2 text-[12px] text-ivory placeholder:text-subtle focus:border-ring focus:outline-none"
+          className="mono h-9 w-full rounded-sm border border-border bg-surface-2 pl-8 pr-2 text-sm text-ivory transition-colors duration-150 placeholder:text-subtle hover:border-border-strong focus:border-ring focus:outline-none"
         />
       </form>
 

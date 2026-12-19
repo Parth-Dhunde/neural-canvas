@@ -16,6 +16,7 @@ import { Route as HistoryRouteImport } from './routes/history'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as JobsJobIdRouteImport } from './routes/jobs_.$jobId'
 
 const ViewerRoute = ViewerRouteImport.update({
   id: '/viewer',
@@ -52,6 +53,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JobsJobIdRoute = JobsJobIdRouteImport.update({
+  id: '/jobs_/$jobId',
+  path: '/jobs/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/jobs': typeof JobsRoute
   '/settings': typeof SettingsRoute
   '/viewer': typeof ViewerRoute
+  '/jobs/$jobId': typeof JobsJobIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/jobs': typeof JobsRoute
   '/settings': typeof SettingsRoute
   '/viewer': typeof ViewerRoute
+  '/jobs/$jobId': typeof JobsJobIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,14 +88,29 @@ export interface FileRoutesById {
   '/jobs': typeof JobsRoute
   '/settings': typeof SettingsRoute
   '/viewer': typeof ViewerRoute
+  '/jobs_/$jobId': typeof JobsJobIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/compare' | '/guide' | '/history' | '/jobs' | '/settings' | '/viewer'
+    | '/'
+    | '/compare'
+    | '/guide'
+    | '/history'
+    | '/jobs'
+    | '/settings'
+    | '/viewer'
+    | '/jobs/$jobId'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/compare' | '/guide' | '/history' | '/jobs' | '/settings' | '/viewer'
+    | '/'
+    | '/compare'
+    | '/guide'
+    | '/history'
+    | '/jobs'
+    | '/settings'
+    | '/viewer'
+    | '/jobs/$jobId'
   id:
     | '__root__'
     | '/'
@@ -97,6 +120,7 @@ export interface FileRouteTypes {
     | '/jobs'
     | '/settings'
     | '/viewer'
+    | '/jobs_/$jobId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -107,6 +131,7 @@ export interface RootRouteChildren {
   JobsRoute: typeof JobsRoute
   SettingsRoute: typeof SettingsRoute
   ViewerRoute: typeof ViewerRoute
+  JobsJobIdRoute: typeof JobsJobIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -160,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/jobs_/$jobId': {
+      id: '/jobs_/$jobId'
+      path: '/jobs/$jobId'
+      fullPath: '/jobs/$jobId'
+      preLoaderRoute: typeof JobsJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -171,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   JobsRoute: JobsRoute,
   SettingsRoute: SettingsRoute,
   ViewerRoute: ViewerRoute,
+  JobsJobIdRoute: JobsJobIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -5,13 +5,20 @@
 serves the live stage (fed line by line) and the read-only backfill of older ``training.log``
 files. Only values that appear in the output are reported: the bar has steps, elapsed time,
 step rate and loss, but no ray throughput or GPU memory.
+
+The loss in the bar is ``testbed.loss``: Instant-NGP's moving average of the photometric loss on
+the training rays of recent batches. It measures how well the model fits the training photos,
+not how well it renders unseen views, so it is reported as a training loss and never converted
+to PSNR. ``loss_history`` keeps at most ``LOSS_HISTORY_POINTS`` evenly spaced (step, loss) pairs
+so the curve can be charted without storing every progress update.
 """
 
 from __future__ import annotations
 
+import math
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +30,7 @@ _BAR_RE = re.compile(
     r"(?:,\s*loss=(?P<loss>[0-9.eE+-]+))?"
 )
 _SNAPSHOT_SAVED_RE = re.compile(r"Saved snapshot")
+LOSS_HISTORY_POINTS = 200
 
 
 def parse_tqdm_elapsed(text: str) -> int | None:
@@ -47,6 +55,8 @@ class TrainingMetricsTracker:
     last_steps_per_second: float | None = None
     final_loss: float | None = None
     snapshots_saved: int = 0
+    # Last (step, loss) seen in each of LOSS_HISTORY_POINTS equal step buckets.
+    _loss_buckets: dict[int, tuple[int, float]] = field(default_factory=dict, repr=False)
 
     def observe(self, line: str) -> None:
         text = strip_ansi(line)
@@ -73,9 +83,22 @@ class TrainingMetricsTracker:
         loss = match.group("loss")
         if loss is not None:
             try:
-                self.final_loss = float(loss)
+                value = float(loss)
             except ValueError:
-                pass
+                value = None
+            if value is not None and math.isfinite(value):
+                self.final_loss = value
+                self._record_loss(self.steps_completed, value)
+
+    def _record_loss(self, step: int, loss: float) -> None:
+        if not self.total_steps or step <= 0:
+            return
+        width = max(1, math.ceil(self.total_steps / LOSS_HISTORY_POINTS))
+        self._loss_buckets[min(step, self.total_steps) // width] = (step, loss)
+
+    def loss_history(self) -> list[list[float]]:
+        """Evenly spaced ``[step, loss]`` pairs in step order (empty when no loss was logged)."""
+        return [[step, loss] for step, loss in sorted(self._loss_buckets.values())]
 
     @property
     def has_data(self) -> bool:
@@ -96,6 +119,7 @@ class TrainingMetricsTracker:
             "mean_steps_per_second": round(mean_rate, 3) if mean_rate is not None else None,
             "last_steps_per_second": self.last_steps_per_second,
             "snapshots_saved": self.snapshots_saved,
+            "loss_history": self.loss_history(),
         }
 
 

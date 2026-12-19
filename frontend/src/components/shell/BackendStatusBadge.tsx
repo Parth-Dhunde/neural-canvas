@@ -54,7 +54,7 @@ export function BackendStatusBadge() {
           type="button"
           aria-label={`Status: ${summary}. Open details`}
           title={gpu ? `${api.detail} ${gpu.detail}` : api.detail}
-          className="flex shrink-0 items-center gap-2.5 rounded-sm border border-border bg-surface-2 px-2.5 py-1 text-[11px] hover:border-border-strong pointer-coarse:min-h-10"
+          className="flex shrink-0 items-center gap-2.5 rounded-sm border border-border bg-surface-2 px-2.5 py-1 text-xs hover:border-border-strong pointer-coarse:min-h-10"
         >
           <StatusChip indicator={api} />
           {gpu && (
@@ -72,7 +72,7 @@ export function BackendStatusBadge() {
         <div className="hairline-b px-3 py-2">
           <div className="label-caps">System Status</div>
         </div>
-        <div className="mono space-y-2 p-3 text-[11px]">
+        <div className="mono space-y-2 p-3 text-xs">
           <Row label={CLOUD_MODE ? "API" : "Backend"} value={api.label} tone={api.tone} />
           {!CLOUD_MODE && <Row label="Backend URL" value={backendHealth.url} />}
           <Row
@@ -80,20 +80,20 @@ export function BackendStatusBadge() {
             value={clockTime(backendHealth.lastConnectedAt ?? backendHealth.lastHeartbeat) ?? "—"}
           />
           <Row label="API version" value={backendHealth.apiVersion ?? "—"} />
-          <p className="font-sans text-[11px] leading-snug text-muted-foreground">{api.detail}</p>
+          <p className="font-sans text-xs leading-snug text-muted-foreground">{api.detail}</p>
         </div>
         {gpu && (
-          <div className="hairline-t mono space-y-2 px-3 py-2 text-[11px]">
+          <div className="hairline-t mono space-y-2 px-3 py-2 text-xs">
             <div className="label-caps">GPU workstation</div>
             <Row label="State" value={gpu.label} tone={gpu.tone} />
             <Row label="Last contact" value={clockTime(worker.lastSeen) ?? "—"} />
-            <p className="font-sans text-[11px] leading-snug text-muted-foreground">{gpu.detail}</p>
+            <p className="font-sans text-xs leading-snug text-muted-foreground">{gpu.detail}</p>
           </div>
         )}
         {system && (
           <div className="hairline-t px-3 py-2">
             <div className="label-caps mb-2">Components</div>
-            <div className="mono space-y-1.5 text-[11px]">
+            <div className="mono space-y-1.5 text-xs">
               <ComponentRow label="Workspace" status={system.workspace} />
               <ComponentRow label="Instant-NGP" status={system.instantNgp} />
               <ComponentRow label="Backend" status={system.backend} />
@@ -102,7 +102,7 @@ export function BackendStatusBadge() {
         )}
         <div className="hairline-t px-3 py-2">
           <div className="label-caps mb-2">API endpoints</div>
-          <ul className="mono max-h-32 space-y-1 overflow-y-auto text-[10px] text-muted-foreground">
+          <ul className="mono max-h-32 space-y-1 overflow-y-auto text-2xs text-muted-foreground">
             {backendHealth.endpoints.map((endpoint) => (
               <li key={endpoint}>{endpoint}</li>
             ))}

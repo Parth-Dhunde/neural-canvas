@@ -21,7 +21,7 @@ export function LocalBackendNotice({ className }: { className?: string }) {
       )}
     >
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={1.7} aria-hidden />
-      <p className="text-[12px] leading-relaxed text-muted-foreground">
+      <p className="text-sm leading-relaxed text-muted-foreground">
         {CLOUD_MODE ? CLOUD_NOTICE : LOCAL_BACKEND_NOTICE}
       </p>
     </aside>
@@ -43,7 +43,7 @@ export function BackendOfflineBanner() {
       className="hairline-b flex shrink-0 items-start gap-3 border-warning/40 bg-warning/8 px-4 py-2.5 sm:px-6"
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.7} aria-hidden />
-      <div className="min-w-0 space-y-1 text-[12px] leading-relaxed">
+      <div className="min-w-0 space-y-1 text-sm leading-relaxed">
         {cause === "browser-offline" ? (
           <p className="text-ivory">
             You are offline: this device has lost its internet connection. Jobs keep running on the
@@ -62,14 +62,14 @@ export function BackendOfflineBanner() {
             currently connected.
           </p>
         )}
-        <p className="mono text-[11px] text-muted-foreground">
+        <p className="mono text-xs text-muted-foreground">
           {since ? `Last connected at ${since} · ` : ""}reconnecting automatically
         </p>
         <p className="text-muted-foreground">
           If you need the backend enabled for your work, you can contact the project owner at{" "}
           <a
             href={`mailto:${OWNER_CONTACT_EMAIL}`}
-            className="select-text text-bronze underline-offset-2 hover:underline"
+            className="select-text text-violet underline-offset-2 hover:underline"
           >
             {OWNER_CONTACT_EMAIL}
           </a>
@@ -94,7 +94,7 @@ export function WorkerOfflineBanner() {
       className="hairline-b flex shrink-0 items-start gap-3 border-info/40 bg-info/8 px-4 py-2.5 sm:px-6"
     >
       <ServerOff className="mt-0.5 h-4 w-4 shrink-0 text-info" strokeWidth={1.7} aria-hidden />
-      <p className="text-[12px] leading-relaxed text-ivory">{message}</p>
+      <p className="text-sm leading-relaxed text-ivory">{message}</p>
     </div>
   );
 }
@@ -111,7 +111,7 @@ export function CloudUsageBanner() {
       className="hairline-b flex shrink-0 items-start gap-3 border-warning/40 bg-warning/8 px-4 py-2.5 sm:px-6"
     >
       <Gauge className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.7} aria-hidden />
-      <p className="text-[12px] leading-relaxed text-ivory">{message}</p>
+      <p className="text-sm leading-relaxed text-ivory">{message}</p>
     </div>
   );
 }

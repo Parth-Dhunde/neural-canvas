@@ -2,11 +2,11 @@
 // Runtime-import free so the pure helpers can be unit-tested with `node --test`.
 
 export const SIDEBAR_STORAGE_KEY = "nc-sidebar";
-export const SIDEBAR_MIN_WIDTH = 184;
+export const SIDEBAR_MIN_WIDTH = 200;
 export const SIDEBAR_MAX_WIDTH = 360;
-export const SIDEBAR_DEFAULT_WIDTH = 224;
+export const SIDEBAR_DEFAULT_WIDTH = 248;
 /** Width of the collapsed icon rail. */
-export const SIDEBAR_RAIL_WIDTH = 60;
+export const SIDEBAR_RAIL_WIDTH = 64;
 /** Keyboard resize step (arrow keys); Shift multiplies it by 4. */
 export const SIDEBAR_KEY_STEP = 16;
 

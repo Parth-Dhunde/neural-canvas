@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { StatusBadge } from "@/components/ui-pro/StatusBadge";
 import { ProgressBar } from "@/components/ui-pro/ProgressBar";
 import { useAppStore } from "@/store/useAppStore";
@@ -22,14 +22,15 @@ export function Pipeline() {
 
   return (
     <div className="flex flex-col">
-      <div className="grid grid-cols-4 gap-2 px-1 pb-3 sm:grid-cols-7">
+      <div className="grid grid-cols-4 gap-2.5 px-1 pb-4 sm:grid-cols-7">
         {pipeline.map((s) => (
-          <div key={s.id} className="flex min-w-0 flex-col items-center gap-1.5">
+          <div key={s.id} className="flex min-w-0 flex-col items-center gap-2">
             <div
               className={cn(
-                "mono relative flex h-9 w-full items-center justify-center overflow-hidden rounded-sm border text-[11px] font-medium",
+                "mono relative flex h-11 w-full items-center justify-center gap-1.5 overflow-hidden rounded-sm border text-sm font-semibold transition-[color,background-color,border-color,box-shadow] duration-300",
                 s.status === "completed" && "border-success/40 bg-success/10 text-success",
-                s.status === "running" && "border-bronze/60 bg-bronze/10 text-bronze",
+                s.status === "running" &&
+                  "border-bronze/60 bg-bronze/10 text-bronze shadow-[0_0_0_3px_color-mix(in_oklch,var(--bronze)_14%,transparent)]",
                 (s.status === "waiting" || s.status === "queued") &&
                   "border-border bg-surface-2 text-muted-foreground",
                 s.status === "failed" && "border-destructive/50 bg-destructive/10 text-destructive",
@@ -45,10 +46,19 @@ export function Pipeline() {
                   <span className="nc-shimmer absolute inset-0" />
                 </>
               )}
+              {s.status === "completed" && (
+                <Check aria-hidden className="relative h-3.5 w-3.5" strokeWidth={2.2} />
+              )}
+              {s.status === "failed" && (
+                <X aria-hidden className="relative h-3.5 w-3.5" strokeWidth={2.2} />
+              )}
               <span className="relative">{String(s.id).padStart(2, "0")}</span>
             </div>
             <div
-              className="w-full truncate text-center text-[10px] uppercase tracking-wider text-muted-foreground"
+              className={cn(
+                "w-full truncate text-center text-xs font-medium tracking-wide",
+                s.status === "running" ? "text-ivory" : "text-muted-foreground",
+              )}
               title={s.name}
             >
               {s.name}
@@ -65,19 +75,17 @@ export function Pipeline() {
               <button
                 onClick={() => setExpanded(open ? null : s.id)}
                 aria-expanded={open}
-                className="grid w-full grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2/70 md:grid-cols-[20px_200px_minmax(0,1fr)_120px]"
+                className="grid w-full grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 text-left transition-colors duration-150 hover:bg-surface-2/70 md:grid-cols-[20px_230px_minmax(0,1fr)_130px]"
               >
                 <ChevronRight
                   className={cn(
-                    "h-3.5 w-3.5 text-subtle transition-transform",
+                    "h-4 w-4 text-subtle transition-transform duration-200",
                     open && "rotate-90",
                   )}
                 />
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="mono text-[11px] text-subtle">
-                    {String(s.id).padStart(2, "0")}
-                  </span>
-                  <span className="truncate text-[13px] text-ivory">{s.name}</span>
+                  <span className="mono text-xs text-subtle">{String(s.id).padStart(2, "0")}</span>
+                  <span className="truncate text-base text-ivory">{s.name}</span>
                 </div>
                 <div className="hidden items-center gap-3 md:flex">
                   <ProgressBar
@@ -91,14 +99,14 @@ export function Pipeline() {
                           : "bronze"
                     }
                   />
-                  <span className="mono w-9 text-right text-[11px] text-muted-foreground">
+                  <span className="mono w-9 text-right text-xs text-muted-foreground">
                     {s.progress}%
                   </span>
                 </div>
                 <StatusBadge status={s.status} className="justify-self-end" />
               </button>
               {open && (
-                <div className="mono terminal-body max-h-56 overflow-auto border-t border-border/60 px-6 py-3 text-[11px] leading-relaxed select-text">
+                <div className="mono terminal-body nc-fade-in max-h-56 overflow-auto border-t border-border/60 px-6 py-3 text-xs leading-relaxed select-text">
                   {expandedLogs.length === 0 ? (
                     <div className="text-muted-foreground">
                       No log lines for this stage in the current view.

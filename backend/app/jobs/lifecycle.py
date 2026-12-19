@@ -98,13 +98,19 @@ def derive_lifecycle(
 
 
 def pipeline_duration_seconds(document: dict[str, Any] | None) -> float | None:
-    """Sum of stage run times, when every completed stage recorded ``started_at``.
+    """Sum of stage run times, when every completed processing stage recorded ``started_at``.
 
     Wall-clock time from creation to completion would include days of idle time between
     stages, so only measured stage runs are summed. Older jobs have no stage start times.
+    Stage 1 (Upload) is user-driven and never records a start time, so it is not part of the
+    sum; counting it made the total unavailable for every job.
     """
     stages = [stage for stage in (document or {}).get("stages", []) if "id" in stage]
-    completed = [stage for stage in stages if stage.get("status") == "completed"]
+    completed = [
+        stage
+        for stage in stages
+        if stage.get("status") == "completed" and not (stage.get("id") == 1 and not stage.get("started_at"))
+    ]
     if not completed:
         return None
     total = 0.0

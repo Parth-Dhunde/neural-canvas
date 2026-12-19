@@ -80,7 +80,7 @@ export function PhotoTray({
                 draggable={false}
               />
             )}
-            <span className="mono absolute left-1 top-1 rounded-sm bg-background/75 px-1 text-[9px] text-bronze">
+            <span className="mono absolute left-1 top-1 rounded-sm bg-background/75 px-1 text-2xs text-bronze">
               {String(index + 1).padStart(2, "0")}
             </span>
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1 bg-gradient-to-t from-background/90 to-transparent p-1">
@@ -110,10 +110,10 @@ export function PhotoTray({
       </ul>
       {rest > 0 && (
         <details className="mt-2">
-          <summary className="mono cursor-pointer text-[11px] text-muted-foreground">
+          <summary className="mono cursor-pointer text-xs text-muted-foreground">
             … and {rest} more photo(s)
           </summary>
-          <ul className="mono mt-1 max-h-48 overflow-y-auto text-[11px] text-muted-foreground">
+          <ul className="mono mt-1 max-h-48 overflow-y-auto text-xs text-muted-foreground">
             {images.slice(THUMBNAIL_LIMIT).map((image) => (
               <li key={image.uploadName} className="flex items-center justify-between gap-2">
                 <span className="truncate">{image.relativePath}</span>

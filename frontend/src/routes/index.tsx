@@ -28,6 +28,8 @@ import {
 } from "@/lib/jobActions";
 import { useHardwareTelemetry } from "@/hooks/useHardwareTelemetry";
 import { useDashboardSummary } from "@/hooks/useDashboardSummary";
+import { useJobMetrics } from "@/hooks/useJobMetrics";
+import { DashboardTechSummary, MetricsLink } from "@/components/metrics/JobTechSummary";
 import {
   formatBytes,
   formatDuration,
@@ -71,6 +73,7 @@ function Dashboard() {
   const offlineReason = backendUnavailableReasonFor(backendStatus);
   const jobs = useAppStore((s) => s.jobs);
   const currentJob = useAppStore((s) => s.currentJob);
+  const jobMetrics = useJobMetrics(currentJob?.id ?? null);
   const selectedEngine = useAppStore((s) => s.selectedEngine);
   const pipeline = useAppStore((s) => s.pipeline);
   const upload = useAppStore((s) => s.upload);
@@ -210,7 +213,7 @@ function Dashboard() {
           <>
             <Link
               to="/guide"
-              className="inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-[12px] font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ivory"
+              className="inline-flex h-9 items-center gap-2 rounded-sm px-3.5 text-sm font-semibold uppercase tracking-[0.07em] text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ivory"
             >
               <BookOpen className="h-3.5 w-3.5" strokeWidth={1.7} /> How to use
             </Link>
@@ -234,7 +237,7 @@ function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-12 gap-4 p-4 sm:p-6">
+      <div className="grid grid-cols-12 gap-4 p-4 sm:gap-5 sm:p-6">
         <LocalBackendNotice className="col-span-12" />
 
         <Panel
@@ -242,7 +245,7 @@ function Dashboard() {
           className="col-span-12 xl:col-span-8"
           action={
             <div className="flex items-center gap-2">
-              <span className="mono text-[11px] text-subtle">
+              <span className="mono text-xs text-subtle">
                 {imageCount > 0
                   ? `${imageCount} images · ${currentJob?.id ?? ""}`
                   : currentJob
@@ -250,15 +253,15 @@ function Dashboard() {
                     : "No active job"}
               </span>
               {upload.status === "uploading" && (
-                <span className="mono text-[11px] text-bronze">
+                <span className="mono text-xs text-bronze">
                   Uploading {upload.uploaded ?? 0}/{upload.total ?? 0} · {upload.progress}%
                 </span>
               )}
               {upload.status === "success" && (
-                <span className="mono text-[11px] text-success">Uploaded</span>
+                <span className="mono text-xs text-success">Uploaded</span>
               )}
               {upload.status === "error" && (
-                <span className="mono text-[11px] text-destructive">Failed</span>
+                <span className="mono text-xs text-destructive">Failed</span>
               )}
             </div>
           }
@@ -283,7 +286,7 @@ function Dashboard() {
               <select
                 disabled={Boolean(offlineReason)}
                 aria-label="Continue an existing job"
-                className="mono h-8 rounded-sm border border-border bg-surface-2 px-2 text-[11px] text-ivory disabled:cursor-not-allowed disabled:opacity-50"
+                className="mono h-8 rounded-sm border border-border bg-surface-2 px-2.5 text-sm text-ivory transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50"
                 defaultValue=""
                 onChange={(e) => {
                   const jobId = e.target.value;
@@ -310,19 +313,22 @@ function Dashboard() {
           )}
 
           {upload.status === "error" && upload.error && (
-            <div className="mt-3 mono text-[11px] text-destructive" role="alert">
+            <div className="mt-3 mono text-xs text-destructive" role="alert">
               {upload.error}
             </div>
           )}
 
           {currentJob && photoBlock && imageCount > 0 && (
-            <p className="mt-3 text-[11.5px] leading-relaxed text-warning" role="status">
+            <p
+              className="nc-fade-in mt-3 rounded-sm border border-warning/35 bg-warning/8 px-3 py-2 text-sm leading-relaxed text-warning"
+              role="status"
+            >
               {photoBlock}
             </p>
           )}
           {currentJob && readiness.unfinishedMessage && (
             <p
-              className="mt-3 text-[11.5px] leading-relaxed text-warning"
+              className="nc-fade-in mt-3 rounded-sm border border-warning/35 bg-warning/8 px-3 py-2 text-sm leading-relaxed text-warning"
               role="status"
               data-testid="unfinished-uploads"
             >
@@ -330,8 +336,8 @@ function Dashboard() {
             </p>
           )}
           {currentJob && readiness.showReady && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="mono text-[11.5px] text-success">
+            <div className="nc-fade-in mt-3 flex flex-wrap items-center gap-3 rounded-sm border border-success/30 bg-success/8 px-3 py-2">
+              <span className="mono text-sm text-success">
                 {imageCount} photos on {currentJob.id} · ready to reconstruct
               </span>
               <ButtonPro
@@ -354,21 +360,21 @@ function Dashboard() {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(i * 0.02, 0.2) }}
-                  className="group relative aspect-square overflow-hidden rounded-sm border border-border bg-surface-3"
+                  className="group relative aspect-square overflow-hidden rounded-sm border border-border bg-surface-3 transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-md"
                 >
                   <img
                     src={url}
                     alt={currentJob?.imageFilenames?.[i] ?? `Image ${i + 1}`}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                     loading="lazy"
                     decoding="async"
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background/90 to-transparent p-1">
-                    <div className="mono truncate text-[9px] text-ivory">
+                    <div className="mono truncate text-2xs text-ivory">
                       {currentJob?.imageFilenames?.[i] ?? `Image ${i + 1}`}
                     </div>
                   </div>
-                  <div className="absolute left-1 top-1 mono rounded-sm bg-background/70 px-1 text-[9px] text-bronze">
+                  <div className="absolute left-1 top-1 mono rounded-sm bg-background/70 px-1 text-2xs text-bronze">
                     {String(i + 1).padStart(3, "0")}
                   </div>
                 </motion.div>
@@ -387,7 +393,7 @@ function Dashboard() {
           bodyClassName="p-3"
           action={
             <div className="flex items-center gap-3">
-              <div className="mono flex items-center gap-1.5 text-[11px] text-subtle" role="status">
+              <div className="mono flex items-center gap-1.5 text-xs text-subtle" role="status">
                 {!currentJob
                   ? "No active job"
                   : pipelineComplete
@@ -474,11 +480,13 @@ function Dashboard() {
         <div className="col-span-12 grid grid-cols-2 gap-4 lg:col-span-4 lg:grid-cols-2">
           <Metric
             label="Active Jobs"
+            tone="bronze"
             value={summary ? String(summary.jobs.active) : "—"}
             hint={summary ? `Queued or running · ${summary.jobs.total} total` : summaryHint}
           />
           <Metric
             label="Completed · 7d"
+            tone="success"
             value={summary ? String(summary.jobs.completed_7d) : "—"}
             hint={summary ? `${summary.jobs.completed_total} completed all time` : summaryHint}
           />
@@ -487,6 +495,7 @@ function Dashboard() {
             return (
               <Metric
                 label="Median Training"
+                tone="violet"
                 value={training.value}
                 hint={summary ? training.hint : summaryHint}
               />
@@ -494,6 +503,7 @@ function Dashboard() {
           })()}
           <Metric
             label="Storage"
+            tone="teal"
             value={summary ? formatBytes(summary.storage.bytes) : "—"}
             hint={summary ? "Job workspaces (jobs/)" : summaryHint}
           />
@@ -527,7 +537,7 @@ function Dashboard() {
           ) : (
             <div className="md:overflow-x-auto">
               <div className="md:min-w-[720px]">
-                <div className="hairline-b hidden grid-cols-[80px_1fr_140px_120px_1fr_80px_28px] gap-3 md:grid bg-surface/60 px-4 py-2 text-[10px] uppercase tracking-widest text-subtle">
+                <div className="hairline-b hidden grid-cols-[80px_1fr_140px_120px_1fr_80px_28px] gap-3 md:grid bg-surface/60 px-4 py-2 text-2xs uppercase tracking-widest text-subtle">
                   <span>ID</span>
                   <span>Name</span>
                   <span>Engine</span>
@@ -553,12 +563,12 @@ function Dashboard() {
                         void openExistingJob(j.id);
                       }
                     }}
-                    className="hairline-b grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-2.5 text-[12px] hover:bg-surface-2/60 pointer-coarse:min-h-14 md:grid-cols-[80px_1fr_140px_120px_1fr_80px_28px]"
+                    className="hairline-b grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-3 text-sm transition-colors duration-150 hover:bg-surface-2/70 pointer-coarse:min-h-14 md:grid-cols-[80px_1fr_140px_120px_1fr_80px_28px]"
                   >
-                    <span className="mono hidden text-bronze md:inline">{j.id}</span>
+                    <span className="mono hidden text-teal md:inline">{j.id}</span>
                     <span className="min-w-0">
                       <span className="block truncate text-ivory">{j.name}</span>
-                      <span className="mono block text-[10px] text-subtle md:hidden">
+                      <span className="mono block text-2xs text-subtle md:hidden">
                         {j.id} · {j.imageCount ?? 0} photos · {j.progress}%
                       </span>
                     </span>
@@ -576,7 +586,7 @@ function Dashboard() {
                         }
                         className="w-full"
                       />
-                      <span className="mono w-10 text-right text-[10px] text-subtle">
+                      <span className="mono w-10 text-right text-2xs text-subtle">
                         {j.progress}%
                       </span>
                     </div>
@@ -642,13 +652,13 @@ function Dashboard() {
 
         <Panel title="Current Engine" className="col-span-12 lg:col-span-6">
           <div className="flex items-start gap-4">
-            <div className="hidden h-14 w-14 shrink-0 place-items-center sm:grid rounded-sm border border-bronze/40 bg-bronze/10">
-              <Boxes className="h-6 w-6 text-bronze" strokeWidth={1.4} />
+            <div className="hidden h-14 w-14 shrink-0 place-items-center sm:grid rounded-sm border border-violet/40 bg-violet/10">
+              <Boxes className="h-6 w-6 text-violet" strokeWidth={1.4} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="label-caps">Neural Reconstruction</div>
-              <div className="mono mt-1 text-[16px] text-ivory">{selectedEngine}</div>
-              <p className="mt-1 text-[12px] text-muted-foreground">
+              <div className="mono mt-1 text-lg text-ivory">{selectedEngine}</div>
+              <p className="mt-1 text-sm text-muted-foreground">
                 {engineStats
                   ? `Medians over ${engineStats.completed_jobs} completed ${selectedEngine} job${engineStats.completed_jobs === 1 ? "" : "s"}; jobs without a measurement are excluded.`
                   : summaryHint}
@@ -689,7 +699,7 @@ function Dashboard() {
                     {experimental.map((e) => (
                       <li
                         key={e.record}
-                        className="mono text-[11px] text-muted-foreground"
+                        className="mono text-xs text-muted-foreground"
                         title={e.record}
                       >
                         {e.experiment}:{" "}
@@ -720,17 +730,30 @@ function Dashboard() {
               >
                 <div className="label-caps">{m.label}</div>
                 <div
-                  className={cn(
-                    "mono mt-1 text-[18px]",
-                    m.available ? "text-ivory" : "text-subtle",
-                  )}
+                  className={cn("mono mt-1 text-xl", m.available ? "text-ivory" : "text-subtle")}
                 >
                   {m.value}
                 </div>
-                <div className="mt-0.5 text-[11px] text-subtle">{m.hint}</div>
+                <div className="mt-0.5 text-xs text-subtle">{m.hint}</div>
               </div>
             ))}
           </div>
+        </Panel>
+
+        <Panel
+          title={`Technical summary · ${currentJob ? currentJob.id : "No Job"}`}
+          className="col-span-12"
+          action={currentJob ? <MetricsLink jobId={currentJob.id} /> : undefined}
+        >
+          {currentJob ? (
+            <DashboardTechSummary
+              metrics={jobMetrics.metrics}
+              status={jobMetrics.status}
+              error={jobMetrics.error}
+            />
+          ) : (
+            <p className="text-sm text-subtle">Select or create a job to see its metrics.</p>
+          )}
         </Panel>
       </div>
     </div>
@@ -751,10 +774,10 @@ function MiniStat({
   return (
     <div className="nc-tile rounded-sm border border-border p-2 text-center" title={hint}>
       <div className="label-caps">{label}</div>
-      <div className={cn("mono mt-1 text-[13px]", available ? "text-ivory" : "text-subtle")}>
+      <div className={cn("mono mt-1 text-base", available ? "text-ivory" : "text-subtle")}>
         {value}
       </div>
-      <div className="mt-0.5 truncate text-[10px] text-subtle">{hint}</div>
+      <div className="mt-0.5 truncate text-2xs text-subtle">{hint}</div>
     </div>
   );
 }

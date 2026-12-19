@@ -6,6 +6,7 @@ import {
   type JobListApiResponse,
   type UploadApiResponse,
 } from "@/lib/mapJob";
+import { parseJobMetrics, type JobMetricsApi } from "@/lib/jobMetrics";
 import { validateUploadFiles } from "@/lib/uploadLimits";
 import { CLOUD_MODE } from "@/lib/cloudMode";
 import { BACKEND_UNREACHABLE_MESSAGE, apiFetch, buildUrl, reportBackendUnreachable } from "./api";
@@ -41,6 +42,15 @@ export async function getJob(id: string, baseUrl?: string): Promise<Job | null> 
   } catch {
     return null;
   }
+}
+
+/** GET /api/jobs/{id} with its structured metrics (the job list leaves metrics out). */
+export async function getJobWithMetrics(
+  id: string,
+  baseUrl?: string,
+): Promise<{ job: Job; metrics: JobMetricsApi | null }> {
+  const data = await apiFetch<JobApiResponse>(`/api/jobs/${encodeURIComponent(id)}`, { baseUrl });
+  return { job: mapJobFromApi(data), metrics: parseJobMetrics(data.metrics) };
 }
 
 export interface JobDeleteOutcome {

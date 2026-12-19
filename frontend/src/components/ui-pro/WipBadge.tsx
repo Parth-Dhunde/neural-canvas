@@ -11,7 +11,7 @@ export function WipBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center rounded-sm border border-warning/50 bg-warning/10 px-1.5 py-px text-[9px] font-medium tracking-widest text-warning uppercase",
+        "inline-flex shrink-0 items-center rounded-sm border border-warning/50 bg-warning/10 px-1.5 py-px text-2xs font-medium tracking-widest text-warning uppercase",
         className,
       )}
     >

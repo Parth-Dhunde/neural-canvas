@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
   Boxes,
   Camera,
@@ -9,11 +10,12 @@ import {
   Download,
   FolderOpen,
   Gauge,
+  History,
   Lightbulb,
   ListChecks,
+  ShieldCheck,
   Sparkles,
   TerminalSquare,
-  Wrench,
   XCircle,
   Server,
   Info,
@@ -22,6 +24,7 @@ import { PageHeader, Panel } from "@/components/ui-pro/Panel";
 import { LocalBackendNotice } from "@/components/shell/BackendNotices";
 import { CLOUD_MODE } from "@/lib/cloudMode";
 import { OWNER_CONTACT_EMAIL, PIPELINE_STEP_NAMES } from "@/lib/constants";
+import { CLEANUP_EXPORT_LABELS } from "@/lib/meshSelection";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/guide")({
@@ -32,32 +35,36 @@ export const Route = createFileRoute("/guide")({
       {
         name: "description",
         content:
-          "How to photograph an object, run the seven-stage reconstruction pipeline, read the statistics and export your 3D model.",
+          "How to photograph an object, run the seven-stage reconstruction pipeline, read the mesh diagnostics and cleanup result, and export your 3D model.",
       },
     ],
   }),
 });
 
 const SECTIONS = [
-  { id: "what", label: "What NeuralCanvas does" },
+  { group: "Introduction", id: "what", label: "What NeuralCanvas does" },
+  { group: "Introduction", id: "how", label: "From photos to a 3D model" },
+  { group: "Introduction", id: "photos", label: "Photos, formats and limits" },
   {
+    group: "Getting started",
     id: "availability",
     label: CLOUD_MODE ? "Status: API and workstation" : "When the backend is available",
   },
-  { id: "nerf", label: "What is a NeRF?" },
-  { id: "multiview", label: "How multi-view reconstruction works" },
-  { id: "photos", label: "Taking good photos" },
-  { id: "upload", label: CLOUD_MODE ? "Upload, start and the queue" : "Create a job and upload" },
-  { id: "stages", label: "The seven pipeline stages" },
-  { id: "monitor", label: "Monitoring progress and logs" },
-  { id: "stats", label: "Reading the statistics" },
-  { id: "viewer", label: "Inspecting the model" },
-  { id: "cleanup", label: "Mesh cleanup" },
-  { id: "export", label: "Exporting GLB, OBJ and PLY" },
-  { id: "troubleshooting", label: "Troubleshooting" },
-  { id: "tips", label: "Tips for better results" },
-  { id: "limits", label: "Current limitations" },
+  { group: "Getting started", id: "upload", label: "Create a job and upload" },
+  { group: "The pipeline", id: "stages", label: "The seven pipeline stages" },
+  { group: "Monitoring", id: "monitor", label: "Job status, progress and logs" },
+  { group: "Monitoring", id: "stats", label: "Hardware and training statistics" },
+  { group: "Monitoring", id: "metrics", label: "Job metrics and what they mean" },
+  { group: "Mesh quality", id: "diagnostics", label: "Diagnostics and cleanup safety" },
+  { group: "Viewing and exporting", id: "viewer", label: "Inspecting the model" },
+  { group: "Viewing and exporting", id: "export", label: "Exporting GLB, OBJ and PLY" },
+  { group: "Reference", id: "workspace", label: "History, Compare and Settings" },
+  { group: "Reference", id: "troubleshooting", label: "Troubleshooting" },
+  { group: "Reference", id: "tips", label: "Tips for better results" },
+  { group: "Reference", id: "limits", label: "Current limitations" },
 ] as const;
+
+const LINK = "text-violet underline-offset-2 hover:underline";
 
 function scrollToSection(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -69,11 +76,11 @@ function GuidePage() {
       <PageHeader
         eyebrow="Getting started"
         title="How to use NeuralCanvas"
-        description="A beginner's walkthrough: from photographing an object to downloading a 3D model. No 3D or machine-learning experience needed."
+        description="A walkthrough from photographing an object to downloading a 3D model, including how to read the mesh checks. No 3D or machine-learning experience needed."
         actions={
           <Link
             to="/"
-            className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-bronze/55 bg-bronze/12 px-3 text-[12px] font-medium uppercase tracking-wider text-bronze transition-colors hover:bg-bronze/20"
+            className="inline-flex h-9 items-center gap-2 rounded-sm border border-bronze/60 bg-gradient-to-b from-bronze/24 to-bronze/8 px-3.5 text-sm font-semibold uppercase tracking-[0.07em] text-bronze transition-colors hover:border-bronze/85 hover:from-bronze/32 hover:to-bronze/14"
           >
             Open the dashboard
           </Link>
@@ -85,51 +92,71 @@ function GuidePage() {
           <div className="label-caps mb-2 hidden lg:block">On this page</div>
           <ol className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible">
             {SECTIONS.map((section, index) => (
-              <li key={section.id} className="shrink-0">
-                <a
-                  href={`#${section.id}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    scrollToSection(section.id);
-                  }}
-                  className="flex items-center gap-2 rounded-sm border border-border px-2.5 py-1.5 text-[12px] whitespace-nowrap pointer-coarse:min-h-11 text-muted-foreground lg:whitespace-normal transition-colors hover:bg-surface-2 hover:text-ivory lg:border-transparent"
-                >
-                  <span className="mono text-[10px] text-subtle">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  {section.label}
-                </a>
-              </li>
+              <Fragment key={section.id}>
+                {(index === 0 || SECTIONS[index - 1].group !== section.group) && (
+                  <li
+                    aria-hidden
+                    className="mono hidden px-2.5 pt-3 pb-1 text-2xs uppercase tracking-widest text-violet first:pt-0 lg:block"
+                  >
+                    {section.group}
+                  </li>
+                )}
+                <li className="shrink-0">
+                  <a
+                    href={`#${section.id}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      scrollToSection(section.id);
+                    }}
+                    className="flex items-center gap-2 rounded-sm border border-border px-2.5 py-1.5 text-sm whitespace-nowrap pointer-coarse:min-h-11 text-muted-foreground lg:whitespace-normal transition-colors hover:bg-surface-2 hover:text-ivory lg:border-transparent"
+                  >
+                    <span className="mono text-2xs text-subtle">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    {section.label}
+                  </a>
+                </li>
+              </Fragment>
             ))}
           </ol>
         </nav>
 
-        <article className="min-w-0 space-y-6 text-[13px] leading-relaxed text-foreground">
+        <article className="min-w-0 space-y-6 text-base leading-relaxed text-foreground">
           <LocalBackendNotice />
+
+          {/* ── A. Introduction ─────────────────────────────────────────────── */}
 
           <Section id="what" icon={Sparkles} title="What NeuralCanvas does">
             <p>
               NeuralCanvas turns a set of ordinary photographs of an object into a 3D model you can
-              rotate, inspect and download. You take photos all the way around something (a shoe, a
-              mug, a sculpture), upload them, and the app works out where each photo was taken from,
-              learns the object's shape and colour, and builds a 3D mesh from it.
+              rotate, inspect and download. You photograph something from all sides (a shoe, a mug,
+              a sculpture), upload the photos, and the app works out where each photo was taken
+              from, learns the object&apos;s shape and colour, and builds a coloured triangle mesh
+              from it. The mesh is checked, tidied up where that is safe, and offered as GLB, OBJ
+              and PLY files.
             </p>
             {CLOUD_MODE ? (
               <p>
-                This website and its server are always on, but the heavy work, the reconstruction
-                itself, runs on the project owner&apos;s own computer with an NVIDIA graphics card
-                (the <strong>GPU workstation</strong>). Your photos are stored privately online
-                until the workstation picks the job up. On its RTX 2050 laptop GPU, training a
-                100-photo object takes about 21 minutes; camera estimation adds a few more minutes.
+                The website and its API (the server that keeps track of jobs, photos and finished
+                models) are hosted online. The reconstruction itself needs an NVIDIA graphics card,
+                so it runs on the project owner&apos;s own computer, the{" "}
+                <strong>GPU workstation</strong>, which collects waiting jobs from the API while it
+                is switched on. Your photos are stored privately online until the workstation picks
+                the job up, and the finished models are stored there afterwards.
               </p>
             ) : (
               <p>
-                Everything runs on your own computer: the photos never leave it, and there are no
-                paid services involved. Reconstruction needs an NVIDIA GPU. On the RTX 2050 laptop
-                GPU this project was built on, training a 100-photo object took about 21 minutes;
-                camera estimation adds a few more minutes on the CPU.
+                In local mode the website talks directly to a NeuralCanvas backend (normally on the
+                same computer), which stores the jobs on its disk and runs the reconstruction on its
+                NVIDIA GPU. No cloud storage or paid services are involved.
               </p>
             )}
+            <p>
+              A reconstruction takes a while. On the 4 GB RTX 2050 laptop GPU this project is
+              developed on, training alone has taken roughly 20–30 minutes per object in testing;
+              camera estimation and meshing add a few more. Other hardware and photo sets will
+              differ.
+            </p>
             <Callout tone="info" title="One mode today">
               NeuralCanvas currently has one workflow: <strong>photos → 3D model</strong>, using the
               Instant-NGP engine. A <strong>Text-to-3D</strong> engine is listed in the engine
@@ -138,62 +165,40 @@ function GuidePage() {
             </Callout>
           </Section>
 
-          <Section
-            id="availability"
-            icon={Server}
-            title={
-              CLOUD_MODE
-                ? "Status: the API and the GPU workstation"
-                : "When the backend is available"
-            }
-          >
-            {CLOUD_MODE ? <CloudAvailability /> : <LocalAvailability />}
-          </Section>
-
-          <Section id="nerf" icon={Lightbulb} title="What is a NeRF?">
-            <p>
-              A <strong>NeRF</strong> (Neural Radiance Field) is a small neural network that learns
-              to answer one question:{" "}
-              <em>
-                “if I look at this point in space from this direction, what colour is it, and is
-                anything there?”
-              </em>{" "}
-              It learns the answer by comparing what it predicts with your photos, thousands of
-              times per second, until its predictions match them.
-            </p>
-            <p>
-              Once trained, the NeRF knows where the object is solid. NeuralCanvas then samples that
-              solidity on a 3D grid and turns the boundary into a triangle mesh (a{" "}
-              <em>marching cubes</em> step), which is what you download. NeuralCanvas uses{" "}
-              <strong>Instant-NGP</strong>, an NVIDIA implementation that trains a NeRF in minutes
-              rather than hours.
-            </p>
-          </Section>
-
-          <Section id="multiview" icon={Camera} title="How multi-view reconstruction works">
+          <Section id="how" icon={Lightbulb} title="From photos to a 3D model">
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_260px] md:items-center">
               <div className="space-y-3">
                 <p>
                   Every photo shows the object from one viewpoint. On its own, a single photo cannot
                   tell how deep anything is. With many overlapping photos, the same surface details
                   appear in several images from slightly different angles, and that difference
-                  reveals depth, exactly like your two eyes do.
+                  reveals depth, much like your two eyes do. That is why{" "}
+                  <strong>overlap between neighbouring photos</strong> matters so much: photos that
+                  share nothing with the others cannot be placed.
                 </p>
                 <p>
-                  That is why the <strong>overlap between neighbouring photos</strong> matters so
-                  much: the camera-estimation stage matches details across photos to find where each
-                  one was taken. Photos that share nothing with the others cannot be placed.
+                  NeuralCanvas first finds where each photo was taken from (with{" "}
+                  <strong>COLMAP</strong>). It then trains a <strong>NeRF</strong> (Neural Radiance
+                  Field): a small neural network that learns, for any point in space, what colour it
+                  is and whether anything solid is there, by comparing its predictions with your
+                  photos until they match. NeuralCanvas uses <strong>Instant-NGP</strong>, an NVIDIA
+                  implementation that trains a NeRF in minutes rather than hours.
+                </p>
+                <p>
+                  Finally the trained NeRF is sampled on a 3D grid inside a box around the object,
+                  and the boundary between empty and solid space is turned into triangles (the{" "}
+                  <em>marching cubes</em> step). That mesh is what you inspect and download.
                 </p>
               </div>
               <CameraRingDiagram />
             </div>
           </Section>
 
-          <Section id="photos" icon={Camera} title="Taking good photos">
+          <Section id="photos" icon={Camera} title="Photos, formats and limits">
             <p>
               The quality of the result depends far more on the photos than on any setting. Aim for{" "}
-              <strong>24 to 500 sharp photos</strong> (around 60–150 works well for most objects)
-              taken in one or two full circles around the object.
+              <strong>roughly 60–150 sharp photos</strong> taken in one or two full circles around
+              the object; small or simple objects can work with fewer.
             </p>
             <div className="grid gap-3 md:grid-cols-2">
               <DoList
@@ -219,22 +224,38 @@ function GuidePage() {
                 ]}
               />
             </div>
+            <Callout tone="info" title="Formats and limits">
+              JPG, JPEG or PNG only, up to 50 MB and 40 megapixels per image; PNGs with transparency
+              are accepted. A job needs <strong>at least 6 photos</strong> before reconstruction can
+              start, but six is a minimum, not a recommendation, and does not guarantee a good
+              model. Large selections are uploaded in batches, so there is no fixed limit on the
+              number you pick
+              {CLOUD_MODE ? "; online, a job can hold up to 500 MB of photos" : ""}. HEIC/HEIF (the
+              iPhone and Samsung &ldquo;high efficiency&rdquo; format), WebP and RAW files are
+              refused: switch the camera to JPEG (&ldquo;Most compatible&rdquo; on iPhone) or
+              convert them first.
+            </Callout>
             <p>
               <strong>On a phone</strong>, use <strong>Take photos</strong> to open the camera, or{" "}
-              <strong>Choose from gallery</strong>. A short checklist suggests six directions
-              (front, both sides, back, top and a low angle) and counts your photos. Photos you take
-              are kept in the browser until they are uploaded, so reloading the page does not lose
-              them.
+              <strong>Choose from gallery</strong>. The <strong>Photograph the object</strong>{" "}
+              checklist suggests six directions (front, both sides, back, top and a low angle) and
+              counts your photos. Photos you take are kept in the browser until they are uploaded,
+              so reloading the page does not lose them.
             </p>
-            <Callout tone="info" title="File limits">
-              At least 6 photos per job before reconstruction can start (more is better: six does
-              not guarantee a good model). JPG, JPEG or PNG; up to 50 MB and 40 megapixels per
-              image. PNGs with transparency are accepted.{" "}
-              {CLOUD_MODE && "Up to 500 MB of photos per job (about 100 typical phone photos). "}
-              HEIC/HEIF (the iPhone and Samsung &ldquo;high efficiency&rdquo; format), WebP and RAW
-              files are refused: switch the camera to JPEG (&ldquo;Most compatible&rdquo; on iPhone)
-              or convert them first.
-            </Callout>
+          </Section>
+
+          {/* ── B. Getting started ──────────────────────────────────────────── */}
+
+          <Section
+            id="availability"
+            icon={Server}
+            title={
+              CLOUD_MODE
+                ? "Status: the API and the GPU workstation"
+                : "When the backend is available"
+            }
+          >
+            {CLOUD_MODE ? <CloudAvailability /> : <LocalAvailability />}
           </Section>
 
           <Section id="upload" icon={FolderOpen} title="Create a job and upload your photos">
@@ -242,25 +263,32 @@ function GuidePage() {
               steps={[
                 <>
                   Open the{" "}
-                  <Link to="/" className="text-bronze underline-offset-2 hover:underline">
+                  <Link to="/" className={LINK}>
                     Dashboard
                   </Link>
-                  . A <strong>job</strong> is one reconstruction: its photos, progress and results
-                  are kept together.
+                  . A <strong>job</strong> is one reconstruction: its photos, progress, logs and
+                  results are kept together.
                 </>,
                 <>
-                  Click <strong>Create New Job</strong>. To come back to earlier work, use the{" "}
-                  <strong>Continue existing job</strong> menu, or the play button next to a job on
+                  Check the engine picker shows <strong>Instant-NGP</strong> (the default, set in
+                  Settings → Reconstruction), then click <strong>Create New Job</strong>. To come
+                  back to earlier work, use the <strong>Continue existing job</strong> menu, a job
+                  under <strong>Recent</strong> in the sidebar, or the play button next to a job on
                   the{" "}
-                  <Link to="/jobs" className="text-bronze underline-offset-2 hover:underline">
+                  <Link to="/jobs" className={LINK}>
                     Jobs
                   </Link>{" "}
                   page.
                 </>,
                 <>
-                  Drag your photos (or a whole folder) onto the <strong>Ingest</strong> area, or use{" "}
-                  <strong>Browse files</strong> / <strong>Browse folder</strong>. A progress bar
-                  shows the upload; thumbnails appear when it finishes.
+                  Drag your photos (or a whole folder; sub-folders are included) onto the{" "}
+                  <strong>Ingest</strong> area, or use <strong>Browse files</strong> /{" "}
+                  <strong>Browse folder</strong>. Files are checked before they are sent, a progress
+                  bar shows the upload, and thumbnails appear when it finishes.
+                </>,
+                <>
+                  If a notice says some uploads are <strong>unfinished</strong>, add the same files
+                  again: the job will not start until every photo has arrived intact.
                 </>,
                 <>
                   Click <strong>Start Reconstruction</strong> (or{" "}
@@ -286,35 +314,51 @@ function GuidePage() {
                 online. There is no wait estimate while it is offline.
               </Callout>
             )}
-            <Screenshot name="ingest" alt="The Ingest panel with uploaded thumbnails" />
+            <Screenshot
+              name="upload"
+              alt="The Ingest panel: drop zone, engine picker, photo checklist and uploaded thumbnails"
+            />
           </Section>
+
+          {/* ── C. Pipeline ─────────────────────────────────────────────────── */}
 
           <Section id="stages" icon={ListChecks} title="The seven pipeline stages">
             <PipelineDiagram />
             <ol className="mt-4 grid gap-3 md:grid-cols-2">
               {STAGE_DETAILS.map((stage, index) => (
-                <li key={stage.title} className="nc-tile rounded-sm border border-border p-3">
+                <li key={stage.title} className="nc-tile rounded-sm border border-border p-4">
                   <div className="flex items-baseline gap-2">
-                    <span className="mono text-[11px] text-bronze">
+                    <span className="mono text-xs text-bronze">
                       {String(index + 1).padStart(2, "0")}
                     </span>
-                    <span className="text-[13px] font-medium text-ivory">{stage.title}</span>
+                    <span className="text-base font-medium text-ivory">{stage.title}</span>
                   </div>
-                  <p className="mt-1.5 text-[12px] text-muted-foreground">{stage.body}</p>
+                  <p className="mt-1.5 text-sm text-muted-foreground">{stage.body}</p>
                 </li>
               ))}
             </ol>
           </Section>
 
-          <Section id="monitor" icon={TerminalSquare} title="Monitoring progress and logs">
+          {/* ── D. Monitoring ───────────────────────────────────────────────── */}
+
+          <Section id="monitor" icon={TerminalSquare} title="Job status, progress and logs">
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                The <strong>Pipeline</strong> panel shows each stage with a progress bar and a
-                status badge. Click a stage row to see the log lines from that stage.
+                The <strong>Pipeline</strong> panel on the Dashboard shows each stage with a
+                progress bar and a status badge. Click a stage row to see the log lines from that
+                stage.
               </li>
               <li>
                 The top bar shows the active job and which stage is running (for example{" "}
                 <span className="mono">Step 4 / 7 · Reconstruction</span>).
+              </li>
+              <li>
+                The{" "}
+                <Link to="/jobs" className={LINK}>
+                  Jobs
+                </Link>{" "}
+                page lists every job with its status and progress; use it to filter, continue or
+                delete jobs.
               </li>
               <li>
                 The <strong>Terminal</strong> at the bottom streams every log line live. You can
@@ -322,7 +366,8 @@ function GuidePage() {
                 newest line. Training prints a line every 5% with the current loss.
               </li>
               <li>
-                A job's status is one of: <Badge>Waiting</Badge> (not finished, nothing running),{" "}
+                A job&apos;s status is one of: <Badge>Waiting</Badge> (not finished, nothing
+                running),{" "}
                 {CLOUD_MODE && (
                   <>
                     <Badge>Queued</Badge> (waiting for the GPU workstation),{" "}
@@ -348,42 +393,190 @@ function GuidePage() {
                 it again from the interrupted stage.
               </Callout>
             )}
-            <Screenshot name="pipeline" alt="Pipeline panel with seven completed stages" />
+            <Screenshot name="pipeline" alt="Pipeline panel with all seven stages completed" />
           </Section>
 
-          <Section id="stats" icon={Gauge} title="Reading the hardware and training statistics">
+          <Section id="stats" icon={Gauge} title="Hardware and training statistics">
             <dl className="grid gap-3 md:grid-cols-2">
               {STAT_DETAILS.map((stat) => (
-                <div key={stat.term} className="nc-tile rounded-sm border border-border p-3">
+                <div key={stat.term} className="nc-tile rounded-sm border border-border p-4">
                   <dt className="label-caps">{stat.term}</dt>
-                  <dd className="mt-1 text-[12px] text-muted-foreground">{stat.body}</dd>
+                  <dd className="mt-1 text-sm text-muted-foreground">{stat.body}</dd>
                 </div>
               ))}
             </dl>
             <Callout tone="info" title="“Not recorded” and “Not evaluated”">
               NeuralCanvas never fills a card with a guess. <strong>Not recorded</strong> means the
-              value was not captured for that run (for example peak VRAM for runs made before VRAM
-              recording existed). <strong>Not evaluated</strong> means the measurement is not part
-              of the pipeline at all (PSNR). A real zero is shown as 0.
+              value was not captured for that run (for example a timing that older runs did not
+              save). <strong>Not evaluated</strong> means the measurement is not part of the
+              pipeline at all (PSNR). A real zero is shown as 0.
             </Callout>
             <Screenshot name="snapshot" alt="Pipeline Snapshot card with training statistics" />
           </Section>
+
+          <Section id="metrics" icon={BarChart3} title="Job metrics and what they mean">
+            <p>
+              Every job has a metrics page that collects what was measured for it, from the photos
+              to the exported mesh. Open it with the <strong>Metrics</strong> button on the{" "}
+              <Link to="/jobs" className={LINK}>
+                Jobs
+              </Link>{" "}
+              and{" "}
+              <Link to="/history" className={LINK}>
+                History
+              </Link>{" "}
+              pages, or with <strong>Full metrics</strong> on the dashboard&apos;s Technical summary
+              and the viewer&apos;s Technical panel. The page is grouped into Quality, Dataset,
+              Training, Performance, Mesh, and Cleanup &amp; export; each group can be collapsed.
+              Metrics are saved with the job, so they survive a page refresh or a backend restart.
+            </p>
+            <dl className="grid gap-3 md:grid-cols-2">
+              {METRIC_DETAILS.map((metric) => (
+                <div key={metric.term} className="nc-tile rounded-sm border border-border p-4">
+                  <dt className="label-caps">{metric.term}</dt>
+                  <dd className="mt-1 text-sm text-muted-foreground">{metric.body}</dd>
+                </div>
+              ))}
+            </dl>
+            <Screenshot
+              name="metrics"
+              alt="Job metrics page with headline values, the training-loss chart and the quality section"
+            />
+            <Callout tone="info" title="Older jobs">
+              Jobs that ran before metrics were recorded show what can still be read back from their
+              files (for example the training log and the COLMAP model); those values are labelled{" "}
+              <em>older run</em>. Anything that was never saved, such as stage timings or the GPU
+              used, reads <strong>Not recorded</strong> and is never estimated.
+            </Callout>
+          </Section>
+
+          {/* ── E. Mesh diagnostics and cleanup safety ──────────────────────── */}
+
+          <Section id="diagnostics" icon={ShieldCheck} title="Mesh diagnostics and cleanup safety">
+            <p>
+              A fresh mesh from Stage 5 is rarely perfect. Common problems are{" "}
+              <strong>clipping</strong> (part of the object cut off flat because it reached the edge
+              of the box the mesh was extracted in), <strong>floaters</strong> (small loose pieces
+              of &ldquo;noise&rdquo; hovering around the object), <strong>holes</strong> (open edges
+              in the surface) and <strong>non-manifold edges</strong> (places where the surface
+              folds onto itself). NeuralCanvas checks for these, tidies up what it safely can, and
+              tells you what it did.
+            </p>
+
+            <h3 className="pt-1 text-md font-semibold text-ivory">1 · The clipping check</h3>
+            <p>
+              Right after Stage 5 builds the mesh, NeuralCanvas compares it with the box it was
+              extracted in. Open edges lying on a face of that box are the signature of clipping.
+              The check only reads the mesh; it never changes it. The result is written to the
+              terminal as a <span className="mono">Clipping check:</span> line (and saved next to
+              the mesh), and Stage 6 repeats it for the mesh before and after cleanup:
+            </p>
+            <dl className="grid gap-2 sm:grid-cols-2">
+              {CLIPPING_VERDICTS.map((verdict) => (
+                <div key={verdict.term} className="nc-tile rounded-sm border border-border p-3">
+                  <dt className="mono text-sm text-teal">{verdict.term}</dt>
+                  <dd className="mt-1 text-sm text-muted-foreground">{verdict.body}</dd>
+                </div>
+              ))}
+            </dl>
+            <Screenshot
+              name="clipping-log"
+              alt="Terminal filtered on “Clipping check”, showing a mesh reported as clipped before and after cleanup"
+            />
+            <p className="text-sm text-muted-foreground">
+              Clipping cannot be repaired afterwards: the missing part was never reconstructed. The
+              result also appears in the <strong>Mesh</strong> section of the job&apos;s{" "}
+              <a href="#metrics" className={LINK}>
+                metrics page
+              </a>{" "}
+              and in the viewer&apos;s Technical panel.
+            </p>
+
+            <h3 className="pt-1 text-md font-semibold text-ivory">2 · What cleanup does</h3>
+            <p>
+              Stage 6 runs on every reconstruction. It repairs broken triangles, removes small
+              disconnected pieces (fewer than 12 triangles by default), smooths the surface slightly
+              with Taubin smoothing (which avoids shrinking) and simplifies very dense meshes (over
+              50,000 triangles). Larger loose pieces are kept, because they may be real parts of the
+              object. The original Stage 5 mesh is always kept untouched next to the cleaned one.
+            </p>
+
+            <h3 className="pt-1 text-md font-semibold text-ivory">3 · The safety check</h3>
+            <p>
+              Smoothing and simplifying can damage a surface, especially a thin or already clipped
+              one: they can tear new holes or fold edges together. So before a cleaned mesh is used,
+              NeuralCanvas counts open edges, holes and non-manifold edges in the original mesh,
+              after floater removal, and in the cleaned result. If the cleaned result has{" "}
+              <strong>more</strong> of any of these, cleanup is <strong>rejected</strong>. Problems
+              the mesh already had do not count against cleanup. A rejected result is kept on the
+              {CLOUD_MODE ? " workstation" : " backend machine"} for inspection but is never offered
+              for download, and the original Stage 5 mesh is exported instead.
+            </p>
+            <Screenshot
+              name="cleanup-log"
+              alt="Terminal filtered on “safety gate”, showing a cleanup rejected for new holes and non-manifold edges and the original mesh exported instead"
+            />
+
+            <h3 className="pt-1 text-md font-semibold text-ivory">4 · Reading the result</h3>
+            <p>
+              The Viewer&apos;s <strong>Inspector</strong> shows the outcome in its{" "}
+              <strong>Cleanup</strong> row, and its <strong>Export</strong> section says which mesh
+              you are downloading. Where there is more to say, <strong>Details</strong> lists the
+              reasons.
+            </p>
+            <Screenshot
+              name="cleanup"
+              className="max-w-xs"
+              alt="Viewer Export section reading “Cleanup rejected — original mesh exported”, with the safety-check details expanded"
+            />
+            <dl className="space-y-2">
+              {CLEANUP_RESULTS.map((result) => (
+                <div
+                  key={result.state}
+                  className="nc-tile grid gap-1 rounded-sm border border-border p-3 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] sm:gap-3"
+                >
+                  <dt>
+                    <span className="text-sm font-medium text-ivory">
+                      {CLEANUP_EXPORT_LABELS[result.state].label}
+                    </span>
+                    <span className="mono ml-2 text-2xs uppercase tracking-widest text-subtle">
+                      {CLEANUP_EXPORT_LABELS[result.state].short}
+                    </span>
+                  </dt>
+                  <dd className="text-sm text-muted-foreground">{result.body}</dd>
+                </div>
+              ))}
+            </dl>
+            <Callout tone="warning" title="Cleanup is conservative, not magic">
+              &ldquo;Accepted&rdquo; means cleanup did not make the surface worse; it does not mean
+              the mesh is flawless. Cleanup cannot fill areas no photo covered, restore clipped
+              parts or remove large wrong pieces, and the original mesh may be the better choice for
+              some uses. Better photos remain the most effective fix.
+            </Callout>
+          </Section>
+
+          {/* ── F. Viewing and exporting ────────────────────────────────────── */}
 
           <Section id="viewer" icon={Boxes} title="Inspecting the model in the viewer">
             <Steps
               steps={[
                 <>
                   Open{" "}
-                  <Link to="/viewer" className="text-bronze underline-offset-2 hover:underline">
+                  <Link to="/viewer" className={LINK}>
                     Viewer
                   </Link>{" "}
                   and pick a job from the list on the left.
                 </>,
                 <>
-                  <strong>3D Model</strong> shows the mesh: drag to orbit, scroll to zoom,
-                  right-drag to pan. <strong>Wire</strong> shows the triangles,{" "}
-                  <strong>Stats</strong> the vertex and face counts, <strong>Reset</strong>{" "}
-                  re-centres the camera and <strong>Full</strong> goes full screen.
+                  <strong>3D Model</strong> shows the mesh. <strong>Drag</strong> to rotate,{" "}
+                  <strong>scroll</strong> to zoom and <strong>right-drag</strong> to pan (on a touch
+                  screen: one finger rotates, two fingers zoom and pan). <strong>Reset</strong>{" "}
+                  returns the camera to its starting view.
+                </>,
+                <>
+                  <strong>Wire</strong> shows the triangles, <strong>Stats</strong> the vertex and
+                  face counts, <strong>Full</strong> goes full screen and <strong>Snapshot</strong>{" "}
+                  saves the current view as an image.
                 </>,
                 <>
                   Switch between <strong>Cleaned</strong> (after Stage 6) and{" "}
@@ -402,66 +595,20 @@ function GuidePage() {
             />
             <Screenshot
               name="viewer"
-              alt="Viewer showing a mesh, the inspector and export buttons"
+              alt="Viewer showing a reconstructed chair mesh, the toolbar and the inspector"
             />
-          </Section>
-
-          <Section id="cleanup" icon={Wrench} title="Mesh cleanup">
-            <p>
-              Cleanup is automatic: Stage 6 runs on every reconstruction. It repairs broken
-              triangles, deletes tiny floating pieces (fewer than 12 faces by default), smooths the
-              surface slightly (Taubin smoothing, which avoids shrinking) and reduces very dense
-              meshes. The original Stage 5 mesh is always kept untouched next to the cleaned one.
-            </p>
-            <p>
-              A safety check compares the mesh before and after cleanup. If cleanup tore new holes
-              in the surface or folded parts of it onto each other (non-manifold edges), the cleaned
-              result is rejected and the original Stage 5 mesh is exported instead; problems the
-              mesh already had do not count against cleanup. The Viewer's <strong>Export</strong>{" "}
-              panel says which mesh you are getting:
-            </p>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                <strong>Cleaned mesh exported</strong>: cleanup passed the safety check.
-              </li>
-              <li>
-                <strong>Cleanup rejected — original mesh exported</strong>: cleanup would have
-                damaged the surface. Open <strong>Details</strong> to see what the check found.
-              </li>
-              <li>
-                <strong>Cleanup failed — original mesh exported</strong>: cleanup could not finish;
-                the terminal and <strong>Details</strong> have the error.
-              </li>
-              <li>
-                <strong>Cleanup not run — original mesh exported</strong>: Stage 6 has not run on
-                the current mesh yet.
-              </li>
-              <li>
-                <strong>Cleaned mesh unavailable — original mesh exported</strong>: cleanup
-                succeeded, but its files failed the download check (for example a file is missing or
-                damaged). Open <strong>Details</strong> to see which file; running cleanup again
-                rewrites them.
-              </li>
-            </ul>
-            <p>
-              The cleanup settings live in the backend configuration file (
-              <span className="mono">backend/.env</span>, the{" "}
-              <span className="mono">MESH_CLEANUP_*</span> values); they are not adjustable from the
-              web interface yet. Re-running cleanup on its own is a local-mode tool for the
-              workstation owner (see the README section “Using the application”).
-            </p>
           </Section>
 
           <Section id="export" icon={Download} title="Exporting GLB, OBJ and PLY">
             <p>
-              When Stage 7 finishes, the Viewer's <strong>Export</strong> panel offers the cleaned
-              mesh as <strong>GLB</strong>, <strong>OBJ</strong> and <strong>PLY</strong>, with the
-              original mesh in the same formats underneath. When cleanup was rejected, failed or has
-              not run, the original mesh is what is exported, and the panel says so. The{" "}
-              <Link to="/history" className="text-bronze underline-offset-2 hover:underline">
-                History
-              </Link>{" "}
-              page lists every finished job and its exports.
+              When Stage 7 finishes, the Inspector&apos;s <strong>Export</strong> section offers the
+              mesh you are viewing as <strong>GLB</strong>, <strong>OBJ</strong> and{" "}
+              <strong>PLY</strong>; while the cleaned mesh is shown, an <strong>Original:</strong>{" "}
+              line underneath links the Stage 5 files too. <strong>Export mesh</strong> at the top
+              of the Viewer downloads the GLB directly. The exported mesh is the cleaned one when
+              cleanup was accepted, and the original Stage 5 mesh otherwise; the panel always says
+              which. Every download is checked on the {CLOUD_MODE ? "server" : "backend"} first, so
+              a missing or damaged file is reported instead of being served.
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
               <FormatCard
@@ -477,9 +624,52 @@ function GuidePage() {
                 body="Common in 3D scanning and point-cloud tools. Keeps vertex colours."
               />
             </div>
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Models are coloured per vertex rather than with image textures (no UV texture maps).
             </p>
+          </Section>
+
+          {/* ── G. History, settings and troubleshooting ────────────────────── */}
+
+          <Section id="workspace" icon={History} title="History, Compare and Settings">
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                <Link to="/history" className={LINK}>
+                  History
+                </Link>{" "}
+                lists every completed, failed and cancelled job with when it finished (or why it
+                failed), its training time, final loss and available exports.{" "}
+                <strong>Export report (CSV)</strong> downloads the list as a spreadsheet.
+              </li>
+              <li>
+                <Link to="/compare" className={LINK}>
+                  Compare
+                </Link>{" "}
+                puts two to four jobs side by side: training and pipeline time, final training loss,
+                registration, photo count, peak VRAM, mesh size, clipping and the cleanup decision.
+                Values that were not recorded are labelled and left out of the bars. Training loss
+                is only a rough guide across jobs, because each job is measured on its own photos.
+                Comparing engines on the same photos is still <strong>Coming soon</strong>.
+              </li>
+              <li>
+                <Link to="/settings" className={LINK}>
+                  Settings
+                </Link>{" "}
+                has four sections: <strong>Connection</strong> (
+                {CLOUD_MODE
+                  ? "API status and storage use; there is nothing to configure"
+                  : "the backend URL"}
+                ), <strong>Reconstruction</strong> (the default engine and the backend&apos;s
+                read-only pipeline parameters), <strong>Interface</strong> (theme, dense tables,
+                terminal on launch) and <strong>About</strong>. Settings are saved in this browser.
+              </li>
+              <li>
+                <strong>Theme:</strong> choose <strong>Light</strong>, <strong>Dark</strong> or{" "}
+                <strong>System</strong> (follows your device) with the switcher in the top bar, or
+                in Settings → Interface. The 3D viewport keeps neutral colours in both themes so the
+                model&apos;s own colours are not tinted.
+              </li>
+            </ul>
           </Section>
 
           <Section
@@ -491,15 +681,15 @@ function GuidePage() {
               {TROUBLESHOOTING.map((item) => (
                 <details
                   key={item.problem}
-                  className="group nc-tile rounded-sm border border-border p-3 open:bg-surface-2"
+                  className="group nc-tile rounded-sm border border-border p-4 open:bg-surface-2"
                 >
-                  <summary className="cursor-pointer list-none text-[13px] font-medium text-ivory marker:hidden">
-                    <span className="mr-2 inline-block text-bronze transition-transform group-open:rotate-90">
+                  <summary className="cursor-pointer list-none text-base font-medium text-ivory marker:hidden">
+                    <span className="mr-2 inline-block text-bronze transition-transform duration-200 group-open:rotate-90">
                       ›
                     </span>
                     {item.problem}
                   </summary>
-                  <div className="mt-2 space-y-1 pl-5 text-[12px] text-muted-foreground">
+                  <div className="mt-2 space-y-1 pl-5 text-sm text-muted-foreground">
                     {item.fix}
                   </div>
                 </details>
@@ -533,13 +723,13 @@ function GuidePage() {
             <div className="flex flex-wrap gap-2 pt-1">
               <Link
                 to="/"
-                className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-bronze/55 bg-bronze/12 px-3 text-[12px] font-medium uppercase tracking-wider text-bronze transition-colors hover:bg-bronze/20"
+                className="inline-flex h-9 items-center gap-2 rounded-sm border border-bronze/60 bg-gradient-to-b from-bronze/24 to-bronze/8 px-3.5 text-sm font-semibold uppercase tracking-[0.07em] text-bronze transition-colors hover:border-bronze/85 hover:from-bronze/32 hover:to-bronze/14"
               >
                 Start a reconstruction
               </Link>
               <Link
                 to="/viewer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border-strong px-3 text-[12px] font-medium uppercase tracking-wider text-ivory transition-colors hover:bg-surface-2"
+                className="inline-flex h-9 items-center gap-2 rounded-sm border border-border-strong px-3.5 text-sm font-semibold uppercase tracking-[0.07em] text-ivory transition-colors hover:bg-surface-2"
               >
                 Open the viewer
               </Link>
@@ -549,8 +739,8 @@ function GuidePage() {
           <Section id="limits" icon={Info} title="Current limitations">
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                One workflow only: photos → 3D model with Instant-NGP. Text-to-3D and the Compare
-                page are listed as work in progress and cannot be used yet.
+                One workflow only: photos → 3D model with Instant-NGP. Text-to-3D and engine
+                comparison are listed as work in progress and cannot be used yet.
               </li>
               {CLOUD_MODE ? (
                 <>
@@ -559,8 +749,8 @@ function GuidePage() {
                     time. Wait estimates are rough guides, not start times.
                   </li>
                   <li>
-                    After a quiet period the server takes about a minute to wake up, so the first
-                    page load can be slow.
+                    After a quiet period the API takes about a minute to wake up, so the first page
+                    load can be slow.
                   </li>
                   <li>
                     Pausing, running a single stage and the Masked Images tab are only available in
@@ -577,7 +767,11 @@ function GuidePage() {
                 Models have per-vertex colours, not image textures. Sides no photo shows are guessed
                 or missing, and transparent or shiny objects rarely reconstruct well.
               </li>
-              <li>Image-quality scores (PSNR) are not measured yet.</li>
+              <li>Cleanup settings can only be changed in the backend configuration.</li>
+              <li>
+                Image-quality scores (PSNR, SSIM, LPIPS) are not measured: every photo is used for
+                training, so there are no held-out views to score against.
+              </li>
             </ul>
           </Section>
         </article>
@@ -638,9 +832,9 @@ function CloudAvailability() {
         the workstation separately:
       </p>
       <dl className="grid gap-3 md:grid-cols-2">
-        <div className="nc-tile rounded-sm border border-border p-3">
+        <div className="nc-tile rounded-sm border border-border p-4">
           <dt className="label-caps">API (left)</dt>
-          <dd className="mt-1 space-y-1 text-[12px] text-muted-foreground">
+          <dd className="mt-1 space-y-1 text-sm text-muted-foreground">
             <p>
               <strong>API connected</strong> (green): the website can reach its server.{" "}
               <strong>Connecting…</strong> / <strong>Reconnecting…</strong> (amber): checking or
@@ -650,9 +844,9 @@ function CloudAvailability() {
             </p>
           </dd>
         </div>
-        <div className="nc-tile rounded-sm border border-border p-3">
+        <div className="nc-tile rounded-sm border border-border p-4">
           <dt className="label-caps">GPU workstation (right)</dt>
-          <dd className="mt-1 space-y-1 text-[12px] text-muted-foreground">
+          <dd className="mt-1 space-y-1 text-sm text-muted-foreground">
             <p>
               <strong>Worker online</strong> (green): ready to reconstruct.{" "}
               <strong>Waiting for workstation</strong> (amber): it is offline; jobs wait in the
@@ -681,31 +875,113 @@ function CloudAvailability() {
 const STAGE_DETAILS = [
   {
     title: PIPELINE_STEP_NAMES[0],
-    body: "Your photos are checked (format, size), saved into the job and given thumbnails.",
+    body: "Ingestion and validation: every photo is checked by its actual content (not just its file name) for format, size and resolution, then saved into the job with a thumbnail. Unreadable or unsupported files are refused with the reason.",
   },
   {
     title: PIPELINE_STEP_NAMES[1],
-    body: "Each photo is cut out from its background with rembg, so the model learns the object rather than the room.",
+    body: "Segmentation and masking: each photo is cut out from its background with rembg, so the model learns the object rather than the room.",
   },
   {
     title: PIPELINE_STEP_NAMES[2],
-    body: "COLMAP finds matching details between photos and works out where the camera stood for each one. Fails clearly if too few photos can be placed.",
+    body: "COLMAP finds matching details between photos and works out where the camera stood for each one. It stops with a clear error if too few photos can be placed.",
   },
   {
     title: PIPELINE_STEP_NAMES[3],
-    body: "Instant-NGP trains the NeRF on your photos and camera positions (35,000 steps by default, about 21 minutes on an RTX 2050).",
+    body: "Instant-NGP training: the NeRF learns the object from your photos and camera positions (35,000 steps by default). This is the longest stage and uses the GPU.",
   },
   {
     title: PIPELINE_STEP_NAMES[4],
-    body: "The trained NeRF is sampled on a 3D grid and turned into a coloured triangle mesh (marching cubes).",
+    body: "Mesh extraction: the trained NeRF is sampled on a 3D grid inside its box and turned into a coloured triangle mesh (marching cubes). A read-only clipping check then reports whether the box cut the object.",
   },
   {
     title: PIPELINE_STEP_NAMES[5],
-    body: "The mesh is repaired, floating fragments are removed, the surface is smoothed and very large meshes are simplified.",
+    body: "Cleanup and safety check: the mesh is repaired, tiny floating pieces are removed, the surface is smoothed and very dense meshes are simplified. If the result has new holes or folded edges, cleanup is rejected and the original mesh is kept.",
   },
   {
     title: PIPELINE_STEP_NAMES[6],
-    body: "The original and cleaned meshes are checked on disk and offered for download as GLB, OBJ and PLY.",
+    body: "Export: the mesh files are verified and offered for download as GLB, OBJ and PLY: the cleaned mesh when cleanup was accepted, the original Stage 5 mesh otherwise.",
+  },
+];
+
+/** Values of the Stage 5 clipping check, as printed in the "Clipping check:" log line. */
+const CLIPPING_VERDICTS = [
+  { term: "clear", body: "Nothing comes near the edge of the box; no clipping." },
+  {
+    term: "floaters_at_box",
+    body: "Only small loose pieces touch or are cut by the box; the object itself is intact.",
+  },
+  {
+    term: "near_box",
+    body: "The object comes within one grid cell of the box without being cut. Worth a look.",
+  },
+  {
+    term: "clipped",
+    body: "A significant part of the object is cut open by the box; that part is missing from the model.",
+  },
+  {
+    term: "box_mismatch",
+    body: "The mesh does not fit the recorded box, so clipping cannot be judged.",
+  },
+  {
+    term: "box_unknown",
+    body: "The box was not available; only holes and folded edges are counted.",
+  },
+  { term: "empty", body: "The mesh has no usable triangles." },
+];
+
+/** Plain-language meaning of each cleanup result label (labels come from meshSelection). */
+const CLEANUP_RESULTS = [
+  { state: "accepted", body: "Cleanup passed the safety check; the cleaned mesh is exported." },
+  {
+    state: "rejected",
+    body: "Cleanup would have added holes or folded edges, so the original Stage 5 mesh is exported. Details lists what the check found.",
+  },
+  {
+    state: "failed",
+    body: "Cleanup could not finish (for example an unreadable mesh); the original mesh is exported. Details and the terminal have the error.",
+  },
+  {
+    state: "not_run",
+    body: "Stage 6 has not run on the current mesh yet (for example after Stage 5 was run again).",
+  },
+  {
+    state: "unavailable",
+    body: "Cleanup succeeded, but its files failed the download check (for example a file is missing or damaged). Details names the file; running cleanup again rewrites them.",
+  },
+] as const;
+
+const METRIC_DETAILS = [
+  {
+    term: "PSNR · SSIM · LPIPS",
+    body: "Image-quality scores that compare renders of the model with photos it was not trained on. Every photo is used for training and no evaluation renders are made, so they read “Not evaluated”. They are never estimated from the training loss.",
+  },
+  {
+    term: "Training loss",
+    body: "How far the model's renders are from its own training photos, averaged over recent steps (lower is better). The chart uses a log scale. It shows the fit improving, but a low loss does not prove the model looks right from new angles, and losses from different photo sets are not directly comparable.",
+  },
+  {
+    term: "Registration",
+    body: "The share of background-removed photos that COLMAP could place in 3D (registered ÷ eligible). Stage 3 fails below 50%. Photos that are not registered do not contribute to the model.",
+  },
+  {
+    term: "Reprojection error · sparse points",
+    body: "From COLMAP's camera solve: the mean distance in pixels between where a 3D point projects and where it was seen (under about 1 px is good), the number of 3D points, and how many photos see each point on average.",
+  },
+  {
+    term: "Stage durations",
+    body: "Measured start-to-finish time of each stage, with the slowest highlighted. Processing time adds stages 2–7 and is only shown when all of them were timed; otherwise it reads “Incomplete”.",
+  },
+  {
+    term: "Mesh topology",
+    body: "Open edges are the borders of holes; non-manifold edges are where more than two triangles meet. Connected pieces and the largest piece's share show how fragmented the mesh is. Degenerate faces are zero-area triangles.",
+  },
+  {
+    term: "Cleanup decision",
+    body: "Accepted: the cleaned mesh passed the safety gate and is exported. Rejected: cleanup would have opened new holes or non-manifold edges, so the original Stage 5 mesh is exported instead, with the reasons listed. “Before the safety gate” marks older runs where no gate decision was recorded.",
+  },
+  {
+    term: "Configured vs measured",
+    body: "Values tagged CONFIG are the backend's current settings (training steps, mesh grid resolution, density threshold), not measurements from the run. Measured values come from the job itself.",
   },
 ];
 
@@ -734,7 +1010,7 @@ const STAT_DETAILS = [
   },
   {
     term: "Training time · Pipeline time",
-    body: "Training time is Stage 4 alone. Pipeline time adds up the measured run time of all seven stages (idle time between runs is not counted).",
+    body: "Training time is Stage 4 alone. Pipeline time adds up the measured run time of stages 2–7 (Upload depends on you, and idle time between runs is not counted).",
   },
   {
     term: "Active jobs · Completed · 7d",
@@ -882,6 +1158,32 @@ const ALL_TROUBLESHOOTING: { problem: string; fix: ReactNode; local?: boolean }[
     ),
   },
   {
+    problem: "Cleanup was rejected or the model is cut off flat on one side",
+    fix: (
+      <>
+        <p>
+          A rejected cleanup is a safety measure, not an error: the original mesh is exported and is
+          usually fine to use. Open Details in the Viewer&apos;s Export section to see why.
+        </p>
+        <p>
+          A flat cut through the object is clipping: search the terminal for{" "}
+          <span className="mono">Clipping check</span>. Clipping usually means the object was not
+          centred, or the camera circle did not surround it well; re-shooting with the object in the
+          middle of every photo helps most.
+        </p>
+      </>
+    ),
+  },
+  {
+    problem: "Some uploads are unfinished",
+    fix: (
+      <p>
+        A connection drop can leave files half-uploaded. The Dashboard names them; add the same
+        files again and the job becomes ready to start. Nothing already uploaded is lost.
+      </p>
+    ),
+  },
+  {
     problem: "An upload is rejected",
     fix: (
       <p>
@@ -895,8 +1197,9 @@ const ALL_TROUBLESHOOTING: { problem: string; fix: ReactNode; local?: boolean }[
     problem: "Training takes a long time",
     fix: (
       <p>
-        35,000 steps take roughly 20 minutes on an entry-level GPU; that is normal. The Training
-        line in the terminal shows the progress percentage.
+        Training (35,000 steps) took roughly 20–30 minutes per object on the project&apos;s
+        entry-level 4 GB laptop GPU; that is normal. The Training line in the terminal shows the
+        progress percentage.
       </p>
     ),
   },
@@ -922,10 +1225,10 @@ function Section({
       <Panel bodyClassName="space-y-3 p-4 sm:p-5">
         <h2
           id={`${id}-title`}
-          className="flex items-center gap-2.5 text-[16px] font-semibold tracking-tight text-ivory"
+          className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-ivory"
         >
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-sm border border-bronze/40 bg-bronze/10">
-            <Icon className="h-3.5 w-3.5 text-bronze" strokeWidth={1.7} />
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-sm border border-violet/40 bg-violet/10">
+            <Icon className="h-3.5 w-3.5 text-violet" strokeWidth={1.7} />
           </span>
           {title}
         </h2>
@@ -947,7 +1250,7 @@ function Callout({
   return (
     <div
       className={cn(
-        "rounded-sm border p-3 text-[12px]",
+        "rounded-sm border p-3 text-sm",
         tone === "info" ? "border-info/40 bg-info/8" : "border-warning/45 bg-warning/8",
       )}
     >
@@ -964,7 +1267,7 @@ function Steps({ steps }: { steps: ReactNode[] }) {
     <ol className="space-y-2.5">
       {steps.map((step, index) => (
         <li key={index} className="flex gap-3">
-          <span className="mono grid h-6 w-6 shrink-0 place-items-center rounded-full border border-bronze/50 bg-bronze/10 text-[11px] text-bronze">
+          <span className="mono grid h-6 w-6 shrink-0 place-items-center rounded-full border border-bronze/50 bg-bronze/10 text-xs text-bronze">
             {index + 1}
           </span>
           <div className="pt-0.5">{step}</div>
@@ -980,7 +1283,7 @@ function DoList({ title, items }: { title: string; items: string[] }) {
       <div className="label-caps mb-2 !text-success">{title}</div>
       <ul className="space-y-1.5">
         {items.map((item) => (
-          <li key={item} className="flex gap-2 text-[12px]">
+          <li key={item} className="flex gap-2 text-sm">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" strokeWidth={1.8} />
             {item}
           </li>
@@ -996,7 +1299,7 @@ function DontList({ title, items }: { title: string; items: string[] }) {
       <div className="label-caps mb-2 !text-destructive">{title}</div>
       <ul className="space-y-1.5">
         {items.map((item) => (
-          <li key={item} className="flex gap-2 text-[12px]">
+          <li key={item} className="flex gap-2 text-sm">
             <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" strokeWidth={1.8} />
             {item}
           </li>
@@ -1010,7 +1313,7 @@ function Badge({ children, tone }: { children: ReactNode; tone?: "destructive" }
   return (
     <span
       className={cn(
-        "mono rounded-sm border px-1.5 py-px text-[10px] uppercase tracking-widest",
+        "mono rounded-sm border px-1.5 py-px text-2xs uppercase tracking-widest",
         tone === "destructive"
           ? "border-destructive/40 text-destructive"
           : "border-border-strong text-muted-foreground",
@@ -1023,17 +1326,19 @@ function Badge({ children, tone }: { children: ReactNode; tone?: "destructive" }
 
 function FormatCard({ name, body }: { name: string; body: string }) {
   return (
-    <div className="nc-tile rounded-sm border border-border p-3">
-      <div className="mono text-[14px] text-bronze">.{name.toLowerCase()}</div>
-      <p className="mt-1 text-[12px] text-muted-foreground">{body}</p>
+    <div className="nc-tile rounded-sm border border-border p-4">
+      <div className="mono text-md text-teal">.{name.toLowerCase()}</div>
+      <p className="mt-1 text-sm text-muted-foreground">{body}</p>
     </div>
   );
 }
 
 /** Real screenshot of the running app, in the variant matching the current theme. */
-function Screenshot({ name, alt }: { name: string; alt: string }) {
+function Screenshot({ name, alt, className }: { name: string; alt: string; className?: string }) {
   return (
-    <figure className="overflow-hidden rounded-sm border border-border bg-viewport">
+    <figure
+      className={cn("overflow-hidden rounded-sm border border-border bg-viewport", className)}
+    >
       <img
         src={`/guide/${name}-light.png`}
         alt={alt}
@@ -1116,10 +1421,8 @@ function PipelineDiagram() {
         {PIPELINE_STEP_NAMES.map((name, index) => (
           <li key={name} className="flex flex-1 items-center gap-1.5">
             <div className="flex-1 rounded-sm border border-bronze/40 bg-bronze/8 px-2 py-2 text-center">
-              <div className="mono text-[10px] text-bronze">
-                {String(index + 1).padStart(2, "0")}
-              </div>
-              <div className="mt-0.5 text-[11px] leading-tight text-ivory">{name}</div>
+              <div className="mono text-2xs text-bronze">{String(index + 1).padStart(2, "0")}</div>
+              <div className="mt-0.5 text-xs leading-tight text-ivory">{name}</div>
             </div>
             {index < PIPELINE_STEP_NAMES.length - 1 && (
               <span aria-hidden className="text-subtle">

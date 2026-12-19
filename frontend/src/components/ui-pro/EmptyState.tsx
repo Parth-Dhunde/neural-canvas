@@ -16,8 +16,8 @@ export function EmptyState({
     <div
       className={cn("flex flex-col items-center justify-center px-6 py-16 text-center", className)}
     >
-      <div className="label-caps mb-2">{title}</div>
-      {description && <p className="max-w-md text-[13px] text-muted-foreground">{description}</p>}
+      <div className="label-title mb-2">{title}</div>
+      {description && <p className="max-w-md text-base text-muted-foreground">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

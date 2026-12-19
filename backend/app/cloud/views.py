@@ -67,7 +67,9 @@ def _upload_incomplete(stages: list[dict[str, Any]], committed: int, unfinished:
             if stage.get("id") == 1 else stage for stage in stages]
 
 
-def job_response(row: dict, originals: list[str], unfinished: list[str] | None = None) -> dict[str, Any]:
+def job_response(row: dict, originals: list[str], unfinished: list[str] | None = None,
+                 *, include_metrics: bool = True) -> dict[str, Any]:
+    """The job in the local API's shape; the job list leaves out ``metrics`` (as the local API does)."""
     view = dict(row.get("job_view") or {})
     unfinished = list(unfinished or [])
     upload_done = bool(originals) and not unfinished
@@ -78,7 +80,7 @@ def job_response(row: dict, originals: list[str], unfinished: list[str] | None =
             "job_type": "image_to_3d", "progress": round(100 / 7) if upload_done else 0,
             "started_at": None, "completed_at": None, "interrupted": False, "failed_stage": None,
             "stages": stages, "training_duration_seconds": None, "pipeline_duration_seconds": None,
-            "training_metrics": None, "psnr_db": None,
+            "training_metrics": None, "psnr_db": None, "metrics": None,
             "outputs": {"mesh": False, "cleaned_mesh": False, "exports": {}},
             "camera_estimated_at": None, "transforms_path": None, "registered_image_count": 0,
             "reconstruction_started_at": None, "reconstruction_completed_at": None,
@@ -92,6 +94,8 @@ def job_response(row: dict, originals: list[str], unfinished: list[str] | None =
         "last_error": row.get("last_error") if status in ("failed", "cancelled") or row.get("last_error") else view.get("last_error"),
         "uploads_unfinished": unfinished_uploads(unfinished),
     })
+    if not include_metrics:
+        view["metrics"] = None
     if unfinished:
         view["stages"] = _upload_incomplete(list(view.get("stages") or []), len(originals), len(unfinished))
     if status in ("completed", "failed", "cancelled"):

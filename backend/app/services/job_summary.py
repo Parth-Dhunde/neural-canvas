@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from app.core.logging import get_logger
 from app.engines.instant_ngp.training_metrics import count_checkpoints, parse_training_log
 from app.jobs.lifecycle import derive_lifecycle, pipeline_duration_seconds, seconds_between
 from app.jobs.pipeline_repository import PipelineRepository
@@ -21,6 +22,9 @@ from app.jobs.structure import (
 from app.models.job import Job
 from app.pipeline.constants import PIPELINE_STAGE_DEFINITIONS, TRAINING_STAGE_ID
 from app.pipeline.pipeline_manager import PipelineManager
+from app.services.job_metrics import build_job_metrics
+
+logger = get_logger(__name__)
 
 
 def load_pipeline_document(repository: PipelineRepository, job_id: str) -> dict[str, Any] | None:
@@ -71,8 +75,14 @@ def build_job_summary(
     job: Job,
     jobs_root: Path,
     pipeline_repository: PipelineRepository | None = None,
+    *,
+    include_metrics: bool = False,
 ) -> dict[str, Any]:
-    """Return the derived lifecycle and metric fields for ``job``."""
+    """Return the derived lifecycle and metric fields for ``job``.
+
+    ``include_metrics`` adds the structured ``metrics`` block (app.services.job_metrics) used by
+    the job endpoints; aggregate callers such as the dashboard summary leave it out.
+    """
     repository = pipeline_repository or PipelineRepository()
     document = load_pipeline_document(repository, job.id)
 
@@ -98,7 +108,7 @@ def build_job_summary(
     failed_stage = next((stage for stage in stages if stage["status"] == "failed"), None)
     last_error = ((document or {}).get("execution") or {}).get("last_error")
 
-    return {
+    summary = {
         "job_type": job.job_type,
         "status": lifecycle.status,
         "progress": lifecycle.progress,
@@ -124,10 +134,28 @@ def build_job_summary(
             "exports": {variant: list(formats) for variant, formats in available.items()},
         },
     }
+    if include_metrics:
+        try:
+            summary["metrics"] = build_job_metrics(
+                job,
+                jobs_root,
+                document,
+                training_seconds=training_duration,
+                training_metrics=summary["training_metrics"],
+            )
+        except Exception:  # noqa: BLE001 - a metrics problem must never break the job response
+            logger.exception("Could not build metrics | job_id=%s", job.id)
+            summary["metrics"] = None
+    return summary
 
 
-def summarize_job(job: Job, repository: JobRepository) -> dict[str, Any]:
+def summarize_job(
+    job: Job, repository: JobRepository, *, include_metrics: bool = True
+) -> dict[str, Any]:
     """``build_job_summary`` using the job repository's settings."""
     return build_job_summary(
-        job, repository.jobs_root, PipelineRepository(repository.settings)
+        job,
+        repository.jobs_root,
+        PipelineRepository(repository.settings),
+        include_metrics=include_metrics,
     )

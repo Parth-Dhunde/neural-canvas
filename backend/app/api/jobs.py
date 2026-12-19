@@ -61,8 +61,9 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 ImageSource = Literal["original", "masked"]
 
 
-def _to_response(job: Job, manager: JobManagerImpl) -> JobResponse:
-    summary = summarize_job(job, manager.repository)
+def _to_response(job: Job, manager: JobManagerImpl, *, include_metrics: bool = True) -> JobResponse:
+    """The job's response; the job list leaves out ``metrics`` (fetch a single job for them)."""
+    summary = summarize_job(job, manager.repository, include_metrics=include_metrics)
     return JobResponse(
         **summary,
         id=job.id,
@@ -142,9 +143,9 @@ async def delete_job(
 async def list_jobs(
     manager: JobManagerImpl = Depends(get_job_manager),
 ) -> JobListResponse:
-    """Return all jobs stored on disk."""
+    """Return all jobs stored on disk (without ``metrics``, which ``GET /{job_id}`` returns)."""
     jobs = await manager.list_jobs()
-    responses = [_to_response(job, manager) for job in jobs]
+    responses = [_to_response(job, manager, include_metrics=False) for job in jobs]
     return JobListResponse(jobs=responses, total=len(responses))
 
 

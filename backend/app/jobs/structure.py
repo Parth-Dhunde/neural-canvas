@@ -20,6 +20,8 @@ MASKED_IMAGES_DIR = "masked_images"
 CAMERA_DIR = "camera"
 CAMERA_DATABASE_FILE = "database.db"
 CAMERA_SPARSE_DIR = "sparse"
+# Text copy of the selected sparse model (written by Stage 3; read by the metrics view).
+CAMERA_MODEL_TEXT_DIR = "model_text"
 CAMERA_TRANSFORMS_DIR = "transforms"
 CAMERA_TRANSFORMS_FILE = "transforms.json"
 INSTANT_NGP_DIR = "instant_ngp"
@@ -91,6 +93,11 @@ def camera_database_path(jobs_root: Path, job_id: str) -> Path:
 def camera_sparse_path(jobs_root: Path, job_id: str) -> Path:
     """Return the absolute path to the COLMAP sparse reconstruction directory."""
     return camera_path(jobs_root, job_id) / CAMERA_SPARSE_DIR
+
+
+def camera_model_text_path(jobs_root: Path, job_id: str) -> Path:
+    """Return the absolute path to the text form of the selected COLMAP sparse model."""
+    return camera_path(jobs_root, job_id) / CAMERA_MODEL_TEXT_DIR
 
 
 def camera_transforms_path(jobs_root: Path, job_id: str) -> Path:

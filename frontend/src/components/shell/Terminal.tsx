@@ -146,7 +146,7 @@ export function Terminal({
         <button
           onClick={onToggle}
           aria-expanded={open}
-          className="flex shrink-0 items-center gap-1.5 text-[11px] tracking-widest uppercase text-muted-foreground hover:text-ivory pointer-coarse:min-h-10"
+          className="flex shrink-0 items-center gap-1.5 text-xs tracking-widest uppercase text-muted-foreground hover:text-ivory pointer-coarse:min-h-10"
         >
           <TerminalIcon className="h-3.5 w-3.5" strokeWidth={1.6} />
           Terminal
@@ -157,7 +157,7 @@ export function Terminal({
 
         <StreamChip stream={logStream} backendStatus={backendStatus} />
 
-        <div className="hidden items-center gap-3 text-[10px] uppercase tracking-widest text-subtle sm:flex">
+        <div className="hidden items-center gap-3 text-2xs uppercase tracking-widest text-subtle sm:flex">
           <span>
             <span className="mono text-ivory">{lines.length}</span> lines
           </span>
@@ -183,17 +183,17 @@ export function Terminal({
                 onChange={(e) => setTerminal({ searchQuery: e.target.value })}
                 placeholder="Search logs…"
                 aria-label="Search logs"
-                className="mono h-6 w-full rounded-sm border border-border bg-surface-2 pl-7 pr-12 text-[11px] text-ivory placeholder:text-subtle focus:border-ring focus:outline-none"
+                className="mono h-6 w-full rounded-sm border border-border bg-surface-2 pl-7 pr-12 text-xs text-ivory placeholder:text-subtle focus:border-ring focus:outline-none"
               />
               {searchQuery.trim() && (
-                <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-subtle">
+                <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-subtle">
                   {filteredLines.length}/{lines.length}
                 </span>
               )}
             </div>
             <label
               title="Auto-scroll"
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[10px] uppercase tracking-widest text-subtle hover:text-ivory pointer-coarse:min-h-10"
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 text-2xs uppercase tracking-widest text-subtle hover:text-ivory pointer-coarse:min-h-10"
             >
               <input
                 type="checkbox"
@@ -251,10 +251,10 @@ export function Terminal({
             onScroll={onScroll}
             role="log"
             aria-label="Pipeline log output"
-            className="mono terminal-body h-full select-text overflow-auto px-3 py-2 text-[11px] leading-[1.6] sm:px-4 sm:text-[12px]"
+            className="mono terminal-body h-full select-text overflow-auto px-3 py-2 text-xs leading-[1.6] sm:px-4 sm:text-sm"
           >
             {logStream.truncated && (
-              <div className="mb-1 text-[11px] text-subtle">
+              <div className="mb-1 text-xs text-subtle">
                 Older lines are not shown here; the full history is in the job&apos;s
                 logs/pipeline.jsonl.
               </div>
@@ -282,7 +282,7 @@ export function Terminal({
           {!atBottom && unseen > 0 && (
             <button
               onClick={scrollToBottom}
-              className="mono absolute bottom-3 right-5 flex items-center gap-1.5 rounded-sm border border-border-strong bg-popover px-2.5 py-1 text-[11px] text-ivory shadow-md hover:bg-surface-2"
+              className="mono absolute bottom-3 right-5 flex items-center gap-1.5 rounded-sm border border-border-strong bg-popover px-2.5 py-1 text-xs text-ivory shadow-md hover:bg-surface-2"
             >
               <ArrowDownToLine className="h-3 w-3" strokeWidth={1.8} />
               {unseen} new line{unseen === 1 ? "" : "s"}
@@ -347,7 +347,7 @@ function StreamChip({ stream, backendStatus }: { stream: LogStreamState; backend
   return (
     <span
       className={cn(
-        "mono flex items-center gap-1.5 rounded-sm border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-widest",
+        "mono flex items-center gap-1.5 rounded-sm border border-border px-1.5 py-0.5 text-2xs uppercase tracking-widest",
         view.text,
       )}
       title={stream.error ?? undefined}
@@ -392,7 +392,7 @@ function TerminalEmpty({
   } else {
     message = `No pipeline output to display for ${stream.jobId}. Start the pipeline to stream logs here.`;
   }
-  return <div className={cn("py-1 text-[12px]", tone)}>{message}</div>;
+  return <div className={cn("py-1 text-sm", tone)}>{message}</div>;
 }
 
 function levelColor(level: string) {

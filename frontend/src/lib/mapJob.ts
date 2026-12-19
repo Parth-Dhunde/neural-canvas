@@ -54,6 +54,8 @@ export interface JobApiResponse {
   uploads_unfinished?: { count?: number; files?: string[]; truncated?: boolean } | null;
   vertex_count?: number;
   triangle_count?: number;
+  /** Single-job responses only (GET /api/jobs/{id}); see lib/jobMetrics.ts. */
+  metrics?: unknown;
 }
 
 /** The job's `mesh_cleanup` summary (only the fields the UI reads). */

@@ -37,7 +37,7 @@ export function QueueIndicator() {
   if (!job) {
     return (
       <div className="flex min-w-0 items-center rounded-sm border border-border bg-surface-2 px-2.5 py-1">
-        <span className="mono text-[12px] text-muted-foreground">No active job</span>
+        <span className="mono text-sm text-muted-foreground">No active job</span>
       </div>
     );
   }
@@ -51,13 +51,11 @@ export function QueueIndicator() {
       className="flex min-w-0 items-center gap-2 rounded-sm border border-border bg-surface-2 px-2.5 py-1 text-left hover:border-border-strong pointer-coarse:min-h-10"
     >
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOTS[display.tone])} aria-hidden />
-      <span className="mono truncate text-[12px] text-ivory">{job.id}</span>
-      <span className="hidden truncate text-[12px] text-muted-foreground md:inline">
-        / {job.name}
-      </span>
+      <span className="mono truncate text-sm text-ivory">{job.id}</span>
+      <span className="hidden truncate text-sm text-muted-foreground md:inline">/ {job.name}</span>
       <span
         className={cn(
-          "mono flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10.5px]",
+          "mono flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs",
           display.tone === "warning"
             ? "bg-warning/12 text-warning"
             : display.tone === "danger"

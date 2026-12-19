@@ -45,8 +45,14 @@ class Job:
     mesh_cleanup: dict[str, Any] | None = None
     # Stage 7 summary (generated_at, preferred variant, verified formats).
     exports: dict[str, Any] | None = None
-    # Stage 4 training measurements (loss, step rate, checkpoints, peak VRAM).
+    # Stage 4 training measurements (loss, step rate, checkpoints, peak VRAM, loss history).
     training_metrics: dict[str, Any] | None = None
+    # Stage 2 counts (processed / failed / total photos), recorded from this version on.
+    background_removal: dict[str, Any] | None = None
+    # Stage 3 COLMAP statistics (eligible/registered photos, sparse points, reprojection error).
+    camera_metrics: dict[str, Any] | None = None
+    # Stage 5 marching-cubes parameters the mesh was extracted with.
+    mesh_extraction: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the job to a plain dictionary."""
@@ -84,4 +90,7 @@ class Job:
             mesh_cleanup=data.get("mesh_cleanup"),
             exports=data.get("exports"),
             training_metrics=data.get("training_metrics"),
+            background_removal=data.get("background_removal"),
+            camera_metrics=data.get("camera_metrics"),
+            mesh_extraction=data.get("mesh_extraction"),
         )

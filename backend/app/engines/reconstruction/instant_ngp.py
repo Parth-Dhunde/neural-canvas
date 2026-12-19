@@ -31,6 +31,7 @@ from app.jobs.structure import (
 )
 from app.models.job import Job
 from app.services.gpu_memory import PeakGpuMemorySampler
+from app.services.hardware_info import gpu_identity
 
 MIN_MASKED_IMAGES = 2
 
@@ -183,6 +184,10 @@ class InstantNGPReconstructionEngine(ReconstructionEngine):
         emit("Training...")
         progress(20)
 
+        try:
+            hardware = gpu_identity()
+        except Exception:  # noqa: BLE001 - hardware details never block training
+            hardware = None
         metrics = TrainingMetricsTracker()
         on_line = TrainingOutputForwarder(emit=emit, progress=progress, metrics=metrics)
         sampler = PeakGpuMemorySampler(lambda: self._launcher.active_pid(job.id))
@@ -241,6 +246,8 @@ class InstantNGPReconstructionEngine(ReconstructionEngine):
                     "checkpoint_count": count_checkpoints(output_dir),
                     "peak_vram_mib": peak_vram_mib,
                     "vram_samples": sampler.samples,
+                    "configured_steps": self._settings.instant_ngp_n_steps,
+                    "hardware": hardware,
                     "source": "pipeline",
                 },
             },

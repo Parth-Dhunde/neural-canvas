@@ -78,6 +78,9 @@ class MeshGenerationService:
         else:
             diagnostics = None
 
+        extraction = result.data.get("extraction")
+        extraction = dict(extraction) if isinstance(extraction, dict) else None
+
         generated_at = utc_now_iso()
         self._repository.update(
             job_id,
@@ -87,6 +90,7 @@ class MeshGenerationService:
             vertex_count=vertex_count,
             triangle_count=triangle_count,
             mesh_diagnostics=diagnostics,
+            mesh_extraction=extraction,
         )
 
         return {
@@ -99,6 +103,7 @@ class MeshGenerationService:
             "vertex_count": vertex_count,
             "triangle_count": triangle_count,
             "mesh_diagnostics": diagnostics,
+            "mesh_extraction": extraction,
         }
 
     def cancel(self, job_id: str) -> MeshGenerationResult:

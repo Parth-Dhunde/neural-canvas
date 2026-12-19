@@ -234,7 +234,8 @@ async def list_jobs(db: Database = Depends(get_db)) -> dict:
     ids = [r["id"] for r in rows]
     originals = await _originals(db, ids)
     unfinished = await _unfinished(db, ids)
-    jobs = [views.job_response(r, originals.get(r["id"], []), unfinished.get(r["id"], [])) for r in rows]
+    jobs = [views.job_response(r, originals.get(r["id"], []), unfinished.get(r["id"], []), include_metrics=False)
+            for r in rows]
     return {"jobs": jobs, "total": len(jobs)}
 
 

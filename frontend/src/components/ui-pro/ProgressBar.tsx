@@ -16,9 +16,12 @@ export function ProgressBar({
     destructive: "bg-destructive",
   };
   return (
-    <div className={cn("h-1 w-full overflow-hidden rounded-full bg-surface-3", className)}>
+    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-3", className)}>
       <div
-        className={cn("h-full transition-all duration-500", toneMap[tone])}
+        className={cn(
+          "h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          toneMap[tone],
+        )}
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />
     </div>

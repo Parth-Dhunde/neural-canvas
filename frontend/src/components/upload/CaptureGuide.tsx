@@ -32,14 +32,11 @@ export function CaptureGuide({
       >
         <Camera className="h-4 w-4 shrink-0 text-bronze" strokeWidth={1.7} aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-[12px] font-medium text-ivory">
+          <span className="block text-sm font-medium text-ivory">
             Photograph the object from every side
           </span>
           <span
-            className={cn(
-              "mono block text-[11px]",
-              progress.ready ? "text-success" : "text-warning",
-            )}
+            className={cn("mono block text-xs", progress.ready ? "text-success" : "text-warning")}
             aria-live="polite"
           >
             {progress.label}
@@ -52,7 +49,7 @@ export function CaptureGuide({
       </button>
       {open && (
         <div id={bodyId} className="hairline-t space-y-3 px-3 py-3">
-          <p className="text-[12px] leading-relaxed text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             A reconstruction needs at least {progress.minimum} overlapping photos of the same
             object, taken from different directions — not several shots from one spot. Suggested
             views:
@@ -76,7 +73,7 @@ export function CaptureGuide({
                   <span
                     aria-hidden
                     className={cn(
-                      "mono mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full text-[9px]",
+                      "mono mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full text-2xs",
                       done
                         ? "bg-success text-background"
                         : "border border-border-strong text-subtle",
@@ -85,13 +82,13 @@ export function CaptureGuide({
                     {done ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : index + 1}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[11.5px] font-medium text-ivory">
+                    <span className="block text-xs font-medium text-ivory">
                       {view.label}
                       <span className="sr-only">
                         {done ? " (taken)" : current ? " (next)" : ""}
                       </span>
                     </span>
-                    <span className="block text-[10.5px] leading-snug text-muted-foreground">
+                    <span className="block text-xs leading-snug text-muted-foreground">
                       {view.hint}
                     </span>
                   </span>
@@ -99,7 +96,7 @@ export function CaptureGuide({
               );
             })}
           </ol>
-          <ul className="list-disc space-y-1 pl-4 text-[11.5px] leading-relaxed text-muted-foreground">
+          <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground">
             {CAPTURE_TIPS.map((tip) => (
               <li key={tip}>{tip}</li>
             ))}

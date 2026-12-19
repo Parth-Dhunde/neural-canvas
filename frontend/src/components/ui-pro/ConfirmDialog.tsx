@@ -68,7 +68,7 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
-      className="nc-safe-area fixed inset-0 z-[200] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+      className="nc-safe-area nc-fade-in fixed inset-0 z-[200] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
@@ -81,16 +81,16 @@ export function ConfirmDialog({
         aria-describedby={bodyId}
         aria-busy={busy || undefined}
         onKeyDown={onKeyDown}
-        className="panel flex max-h-full w-full max-w-md select-text flex-col shadow-2xl"
+        className="panel nc-page-enter flex max-h-full w-full max-w-lg select-text flex-col shadow-2xl"
       >
-        <div className="hairline-b nc-panel-header px-4 py-2.5">
-          <h2 id={titleId} className="text-[14px] font-semibold text-ivory">
+        <div className="hairline-b nc-panel-header px-5 py-3">
+          <h2 id={titleId} className="text-lg font-semibold text-ivory">
             {title}
           </h2>
         </div>
         <div
           id={bodyId}
-          className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-[12.5px] text-muted-foreground"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5 text-base leading-relaxed text-muted-foreground"
         >
           {children}
           {error && (
@@ -102,7 +102,7 @@ export function ConfirmDialog({
             </p>
           )}
         </div>
-        <div className="hairline-t flex flex-wrap justify-end gap-2 px-4 py-3">
+        <div className="hairline-t flex flex-wrap justify-end gap-2 px-5 py-3.5">
           <ButtonPro ref={cancelRef} variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </ButtonPro>

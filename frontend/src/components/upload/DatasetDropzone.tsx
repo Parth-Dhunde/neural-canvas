@@ -367,7 +367,7 @@ export function DatasetDropzone({
             type="button"
             disabled={busy}
             onClick={openCamera}
-            className="nc-cta flex min-h-16 items-center justify-center gap-2.5 rounded-sm border border-warm/80 px-4 text-[14px] font-medium whitespace-nowrap text-warm-foreground disabled:opacity-60"
+            className="nc-cta flex min-h-16 items-center justify-center gap-2.5 rounded-sm border border-warm/80 px-4 text-md font-medium whitespace-nowrap text-warm-foreground disabled:opacity-60"
           >
             <Camera className="h-5 w-5" strokeWidth={1.7} aria-hidden />
             {report.images.length + existingCount > 0 ? "Take another photo" : "Take photos"}
@@ -379,7 +379,7 @@ export function DatasetDropzone({
               if (!openFilePicker(galleryInputRef.current))
                 toast.error("Could not open the gallery");
             }}
-            className="flex min-h-16 items-center justify-center gap-2.5 rounded-sm border border-border-strong bg-surface-2 px-4 text-[14px] font-medium whitespace-nowrap text-ivory disabled:opacity-60"
+            className="flex min-h-16 items-center justify-center gap-2.5 rounded-sm border border-border-strong bg-surface-2 px-4 text-md font-medium whitespace-nowrap text-ivory disabled:opacity-60"
           >
             <Images className="h-5 w-5" strokeWidth={1.7} aria-hidden />
             Choose from gallery
@@ -404,19 +404,24 @@ export function DatasetDropzone({
           void readWith("Reading dropped files…", () => pending, "drop");
         }}
         className={cn(
-          "relative flex flex-col items-center justify-center rounded-sm border border-dashed p-5 text-center transition-colors sm:p-8",
+          "group relative flex flex-col items-center justify-center rounded-md border-[1.5px] border-dashed p-6 text-center transition-[border-color,background-color,box-shadow] duration-200 sm:p-9",
           drag
-            ? "border-selected bg-selected/6"
-            : "border-border-strong bg-surface-2/60 hover:bg-surface-2",
+            ? "border-violet bg-violet/10 shadow-[inset_0_0_0_4px_color-mix(in_oklch,var(--violet)_14%,transparent)]"
+            : "nc-dropzone border-bronze/45 hover:border-bronze/80 hover:shadow-[inset_0_0_0_4px_color-mix(in_oklch,var(--bronze)_8%,transparent)]",
         )}
       >
-        <div className="grid h-12 w-12 place-items-center rounded-sm border border-border-strong bg-surface-3">
-          <Upload className="h-5 w-5 text-bronze" strokeWidth={1.6} />
+        <div
+          className={cn(
+            "nc-cta grid h-14 w-14 place-items-center rounded-md shadow-[0_8px_20px_-10px_var(--bronze)] transition-transform duration-200 motion-reduce:transition-none",
+            drag ? "-translate-y-0.5 scale-105" : "group-hover:-translate-y-0.5",
+          )}
+        >
+          <Upload className="h-6 w-6 text-warm-foreground" strokeWidth={1.8} />
         </div>
-        <div className="mt-3 mono text-[13px] text-ivory">
+        <div className="mt-4 text-lg font-semibold text-ivory">
           {touch ? "Or pick photo files" : "Drop images or folders to begin"}
         </div>
-        <div className="mt-1 max-w-md text-[11px] text-muted-foreground">
+        <div className="mt-1.5 max-w-md text-sm text-muted-foreground">
           JPEG or PNG, up to 50 MB each · at least {minPhotos} photos per job, as many more as you
           like
           {maxPhotosPerJob !== null ? ` (this server allows up to ${maxPhotosPerJob})` : ""}
@@ -447,7 +452,7 @@ export function DatasetDropzone({
           {children}
         </div>
         {reading && (
-          <div className="mt-2 text-[11px] text-muted-foreground" role="status">
+          <div className="mt-2 text-xs text-muted-foreground" role="status">
             {reading}
           </div>
         )}
@@ -461,7 +466,7 @@ export function DatasetDropzone({
           className="rounded-sm border border-border bg-surface-2/60 p-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="mono min-w-0 text-[12px] text-ivory">
+            <div className="mono min-w-0 text-sm text-ivory">
               {report.images.length} photo(s) selected · {formatBytes(report.totalBytes)}
               {existingCount > 0 && (
                 <span className="text-muted-foreground"> · {existingCount} already on the job</span>
@@ -496,7 +501,7 @@ export function DatasetDropzone({
             </div>
           </div>
           {blockedReason && report.images.length > 0 && (
-            <p className="mt-2 text-[11px] text-warning">{blockedReason} Your selection is kept.</p>
+            <p className="mt-2 text-xs text-warning">{blockedReason} Your selection is kept.</p>
           )}
           {report.images.length > 0 && (
             <div className="mt-3">
@@ -510,7 +515,7 @@ export function DatasetDropzone({
             </div>
           )}
           {notes.length > 0 && (
-            <ul className="mt-2 space-y-0.5 text-[11px] text-warning" aria-label="Selection notes">
+            <ul className="mt-2 space-y-0.5 text-xs text-warning" aria-label="Selection notes">
               {notes.map((note) => (
                 <li key={note}>{note}</li>
               ))}

@@ -71,31 +71,36 @@ function HistoryPage() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-[12px]">
+              <table className="w-full min-w-[900px] text-sm">
                 <thead>
-                  <tr className="hairline-b bg-surface/60 text-left text-[10px] uppercase tracking-widest text-subtle">
-                    <th className="px-4 py-2 font-normal">ID</th>
-                    <th className="px-4 py-2 font-normal">Name</th>
-                    <th className="px-4 py-2 font-normal">Status</th>
-                    <th className="px-4 py-2 font-normal">Completed / failure</th>
-                    <th className="px-4 py-2 font-normal">Training</th>
-                    <th className="px-4 py-2 font-normal">Final loss</th>
-                    <th className="px-4 py-2 font-normal">Exports</th>
+                  <tr className="hairline-b bg-surface/60 text-left text-2xs whitespace-nowrap uppercase tracking-[0.1em] text-subtle">
+                    <th className="px-4 py-2.5 font-semibold">ID</th>
+                    <th className="px-4 py-2.5 font-semibold">Name</th>
+                    <th className="px-4 py-2.5 font-semibold">Status</th>
+                    <th className="px-4 py-2.5 font-semibold">Completed / failure</th>
+                    <th className="px-4 py-2.5 font-semibold">Training</th>
+                    <th className="px-4 py-2.5 font-semibold">Final loss</th>
+                    <th className="px-4 py-2.5 font-semibold">Exports</th>
                     <th className="px-4 py-2" />
                   </tr>
                 </thead>
                 <tbody>
                   {finishedJobs.map((j) => {
-                    const exports = Object.entries(j.jobOutputs?.exports ?? {});
+                    const exports = Object.entries(j.jobOutputs?.exports ?? {}).filter(
+                      ([, formats]) => formats.length > 0,
+                    );
                     const loss = j.trainingMetrics?.finalLoss;
                     return (
-                      <tr key={j.id} className="hairline-b hover:bg-surface-2/60">
-                        <td className="mono px-4 py-2.5 text-bronze">{j.id}</td>
+                      <tr
+                        key={j.id}
+                        className="hairline-b transition-colors duration-150 hover:bg-surface-2/60"
+                      >
+                        <td className="mono px-4 py-2.5 text-teal">{j.id}</td>
                         <td className="px-4 py-2.5 text-ivory">{j.name}</td>
                         <td className="px-4 py-2.5">
                           <StatusBadge status={j.status} />
                         </td>
-                        <td className="mono max-w-[280px] px-4 py-2.5 text-muted-foreground">
+                        <td className="mono max-w-[220px] px-4 py-3 whitespace-nowrap text-muted-foreground">
                           {j.status === "failed" ? (
                             <span
                               className="block truncate text-destructive"
@@ -116,25 +121,39 @@ function HistoryPage() {
                         <td className="mono px-4 py-2.5 text-muted-foreground">
                           {loss != null ? formatLoss(loss) : "—"}
                         </td>
-                        <td className="mono px-4 py-2.5 text-[11px] text-muted-foreground">
+                        <td className="mono px-4 py-2.5 text-xs text-muted-foreground">
                           {exports.length === 0
                             ? "None"
                             : exports
                                 .map(([variant, formats]) => `${variant}: ${formats.join("/")}`)
                                 .join(" · ")}
                         </td>
-                        <td className="px-4 py-2.5 text-right">
-                          <ButtonPro
-                            size="sm"
-                            variant="ghost"
-                            reason={offlineReason}
-                            onClick={() => {
-                              void openExistingJob(j.id);
-                              void router.navigate({ to: "/viewer" });
-                            }}
-                          >
-                            Open in viewer
-                          </ButtonPro>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <div className="flex flex-col items-end gap-1">
+                            <ButtonPro
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                void router.navigate({
+                                  to: "/jobs/$jobId",
+                                  params: { jobId: j.id },
+                                })
+                              }
+                            >
+                              Metrics
+                            </ButtonPro>
+                            <ButtonPro
+                              size="sm"
+                              variant="ghost"
+                              reason={offlineReason}
+                              onClick={() => {
+                                void openExistingJob(j.id);
+                                void router.navigate({ to: "/viewer" });
+                              }}
+                            >
+                              Open in viewer
+                            </ButtonPro>
+                          </div>
                         </td>
                       </tr>
                     );

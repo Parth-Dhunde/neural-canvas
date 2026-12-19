@@ -211,6 +211,11 @@ class InstantNGPMeshGenerationEngine(MeshGenerationEngine):
                 "mesh_glb": str(glb_path),
                 "vertex_count": vertex_count,
                 "triangle_count": triangle_count,
+                "extraction": {
+                    "method": "marching cubes (Instant-NGP)",
+                    "resolution": self._settings.mesh_resolution,
+                    "density_threshold": self._settings.mesh_density_threshold,
+                },
                 "diagnostics": {
                     "file": str(run_dir / MESH_DIAGNOSTICS_FILE),
                     **mesh_diagnostics.summarize(diagnostics["report"]),

@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
+  BarChart3,
   Download,
   Eye,
   Filter,
@@ -254,7 +255,7 @@ function JobsPage() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by name or ID…"
                 aria-label="Search jobs by name or ID"
-                className="mono h-8 w-full rounded-sm border border-border bg-surface-2 pl-8 pr-7 text-[12px] text-ivory placeholder:text-subtle focus:border-border-strong focus:outline-none"
+                className="mono h-8 w-full rounded-sm border border-border bg-surface-2 pl-8 pr-7 text-sm text-ivory placeholder:text-subtle focus:border-border-strong focus:outline-none"
               />
               {filters.query && (
                 <button
@@ -280,7 +281,7 @@ function JobsPage() {
                   aria-pressed={filters.status === s}
                   onClick={() => updateFilters({ status: s })}
                   className={cn(
-                    "rounded-sm px-2.5 py-1 text-[10px] uppercase tracking-widest pointer-coarse:min-h-10 pointer-coarse:px-3",
+                    "rounded-sm px-2.5 py-1 text-2xs uppercase tracking-widest pointer-coarse:min-h-10 pointer-coarse:px-3",
                     filters.status === s
                       ? "bg-selected/12 text-ivory ring-1 ring-selected/35"
                       : "text-muted-foreground hover:text-ivory",
@@ -295,7 +296,7 @@ function JobsPage() {
               value={filters.engine}
               onChange={(e) => updateFilters({ engine: e.target.value })}
               aria-label="Filter by engine"
-              className="mono h-8 rounded-sm border border-border bg-surface-2 px-2 text-[11px] text-ivory"
+              className="mono h-8 rounded-sm border border-border bg-surface-2 px-2 text-xs text-ivory"
             >
               <option value="all">All engines</option>
               {SUPPORTED_ENGINES.map((e) => (
@@ -310,8 +311,8 @@ function JobsPage() {
                 <button
                   type="button"
                   className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-[11px] font-medium uppercase tracking-wider hover:bg-surface-2 hover:text-ivory",
-                    extraFilters ? "text-bronze" : "text-muted-foreground",
+                    "inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-xs font-semibold uppercase tracking-[0.07em] hover:bg-surface-2 hover:text-ivory",
+                    extraFilters ? "text-violet" : "text-muted-foreground",
                   )}
                 >
                   <Filter className="h-3 w-3" /> More filters
@@ -319,13 +320,13 @@ function JobsPage() {
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-64 border-border bg-popover p-3">
-                <div className="space-y-3 text-[12px]">
+                <div className="space-y-3 text-sm">
                   <label className="block space-y-1">
                     <span className="label-caps">Outputs</span>
                     <select
                       value={filters.outputs}
                       onChange={(e) => updateFilters({ outputs: e.target.value as OutputsFilter })}
-                      className="mono h-8 w-full rounded-sm border border-border bg-surface-2 px-2 text-[11px] text-ivory"
+                      className="mono h-8 w-full rounded-sm border border-border bg-surface-2 px-2 text-xs text-ivory"
                     >
                       <option value="any">Any</option>
                       <option value="mesh">Has a mesh</option>
@@ -338,7 +339,7 @@ function JobsPage() {
                     <select
                       value={filters.created}
                       onChange={(e) => updateFilters({ created: e.target.value as CreatedFilter })}
-                      className="mono h-8 w-full rounded-sm border border-border bg-surface-2 px-2 text-[11px] text-ivory"
+                      className="mono h-8 w-full rounded-sm border border-border bg-surface-2 px-2 text-xs text-ivory"
                     >
                       <option value="any">Any time</option>
                       <option value="24h">Last 24 hours</option>
@@ -361,7 +362,7 @@ function JobsPage() {
             <div className="flex-1" />
 
             {selected.size > 0 && (
-              <div className="mono flex flex-wrap items-center gap-1.5 rounded-sm border border-bronze/40 bg-bronze/10 px-2 py-1 text-[11px] text-bronze">
+              <div className="mono flex flex-wrap items-center gap-1.5 rounded-sm border border-violet/40 bg-violet/10 px-2 py-1 text-xs text-violet">
                 <span className="px-1">{selected.size} selected</span>
                 <ButtonPro
                   size="sm"
@@ -446,11 +447,11 @@ function JobsPage() {
                         </label>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="mono text-[12px] text-bronze">{j.id}</span>
+                            <span className="mono text-sm text-teal">{j.id}</span>
                             <StatusBadge status={j.status} />
                           </div>
-                          <div className="mt-0.5 truncate text-[13px] text-ivory">{j.name}</div>
-                          {hint && <div className="mt-0.5 text-[11px] text-warning">{hint}</div>}
+                          <div className="mt-0.5 truncate text-base text-ivory">{j.name}</div>
+                          {hint && <div className="mt-0.5 text-xs text-warning">{hint}</div>}
                           <div className="mt-2 flex items-center gap-2">
                             <ProgressBar
                               value={j.progress}
@@ -463,11 +464,11 @@ function JobsPage() {
                               }
                               className="min-w-0 flex-1"
                             />
-                            <span className="mono w-10 text-right text-[10px] text-subtle">
+                            <span className="mono w-10 text-right text-2xs text-subtle">
                               {j.progress}%
                             </span>
                           </div>
-                          <div className="mono mt-1.5 flex flex-wrap gap-x-3 text-[10.5px] text-subtle">
+                          <div className="mono mt-1.5 flex flex-wrap gap-x-3 text-xs text-subtle">
                             <span>{j.imageCount ?? 0} photos</span>
                             <span>{formatCreated(j.createdAt)}</span>
                             {j.duration && <span>training {j.duration}</span>}
@@ -497,6 +498,18 @@ function JobsPage() {
                             </ButtonPro>
                             <ButtonPro
                               size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void router.navigate({
+                                  to: "/jobs/$jobId",
+                                  params: { jobId: j.id },
+                                })
+                              }
+                            >
+                              <BarChart3 className="h-3 w-3" /> Metrics
+                            </ButtonPro>
+                            <ButtonPro
+                              size="sm"
                               variant="ghost"
                               aria-label={`Delete ${j.id}`}
                               reason={
@@ -515,9 +528,9 @@ function JobsPage() {
                 })}
               </ul>
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[960px] text-[12px]">
+                <table className="w-full min-w-[960px] text-sm">
                   <thead>
-                    <tr className="hairline-b bg-surface/60 text-[10px] uppercase tracking-widest text-subtle">
+                    <tr className="hairline-b bg-surface/60 text-2xs uppercase tracking-widest text-subtle">
                       <th className="w-8 px-3 py-2 text-left">
                         <input
                           ref={selectAllRef}
@@ -582,11 +595,11 @@ function JobsPage() {
                               className="h-3.5 w-3.5 accent-bronze"
                             />
                           </td>
-                          <td className={cn(cell, "mono text-bronze")}>{j.id}</td>
+                          <td className={cn(cell, "mono text-teal")}>{j.id}</td>
                           <td className={cell}>
                             <div className="text-ivory">{j.name}</div>
                             {!dense && (
-                              <div className="mono text-[10px] text-subtle">
+                              <div className="mono text-2xs text-subtle">
                                 {j.imageCount ?? 0} images
                               </div>
                             )}
@@ -594,7 +607,7 @@ function JobsPage() {
                           <td className={cell}>
                             <StatusBadge status={j.status} />
                             {queueHint(j) && (
-                              <div className="mt-1 text-[10px] text-warning">{queueHint(j)}</div>
+                              <div className="mt-1 text-2xs text-warning">{queueHint(j)}</div>
                             )}
                           </td>
                           <td className={cn(cell, "mono text-muted-foreground")}>{j.engine}</td>
@@ -611,7 +624,7 @@ function JobsPage() {
                                 }
                                 className="w-32"
                               />
-                              <span className="mono w-10 text-right text-[10px] text-subtle">
+                              <span className="mono w-10 text-right text-2xs text-subtle">
                                 {j.progress}%
                               </span>
                             </div>
@@ -645,6 +658,17 @@ function JobsPage() {
                                 <Eye className="h-3 w-3" />
                               </IconBtn>
                               <IconBtn
+                                label={`Metrics for ${j.id}`}
+                                onClick={() =>
+                                  void router.navigate({
+                                    to: "/jobs/$jobId",
+                                    params: { jobId: j.id },
+                                  })
+                                }
+                              >
+                                <BarChart3 className="h-3 w-3" />
+                              </IconBtn>
+                              <IconBtn
                                 danger
                                 label={
                                   offlineReason ??
@@ -669,7 +693,7 @@ function JobsPage() {
           )}
 
           {filtered.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-surface/40 px-4 py-2 text-[11px] text-subtle">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-surface/40 px-4 py-2 text-xs text-subtle">
               <span className="mono">
                 Showing {pageData.start}–{pageData.end} of {filtered.length}
               </span>
@@ -679,7 +703,7 @@ function JobsPage() {
                   <select
                     value={pageSize}
                     onChange={(e) => setPageSize(Number(e.target.value))}
-                    className="mono h-7 rounded-sm border border-border bg-surface-2 px-1.5 text-[11px] text-ivory"
+                    className="mono h-7 rounded-sm border border-border bg-surface-2 px-1.5 text-xs text-ivory"
                   >
                     {PAGE_SIZES.map((size) => (
                       <option key={size} value={size}>
@@ -737,7 +761,7 @@ function JobsPage() {
           This permanently removes the job&apos;s folder on the backend: uploaded and masked images,
           camera data, the trained model, meshes, exports and logs. It cannot be undone.
         </p>
-        <ul className="mono max-h-40 space-y-0.5 overflow-y-auto text-[11px] text-ivory">
+        <ul className="mono max-h-40 space-y-0.5 overflow-y-auto text-xs text-ivory">
           {pendingJobs.slice(0, 12).map((j) => (
             <li key={j.id}>
               {j.id} · {j.name} · {j.status}

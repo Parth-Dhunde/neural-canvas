@@ -58,15 +58,15 @@ function SettingsPage() {
               onClick={() => setActive(s)}
               aria-current={active === s ? "page" : undefined}
               className={cn(
-                "flex shrink-0 items-center rounded-sm px-2.5 py-2 text-[12px] whitespace-nowrap transition-colors md:w-full",
+                "flex min-h-10 shrink-0 items-center rounded-sm px-3 py-2 text-base whitespace-nowrap transition-colors duration-150 md:mb-1 md:w-full",
                 active === s
-                  ? "bg-selected/10 text-ivory"
-                  : "text-muted-foreground hover:bg-surface-2",
+                  ? "bg-selected/12 font-medium text-ivory shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--selected)_25%,transparent)]"
+                  : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
               )}
             >
               <span
                 className={cn(
-                  "mr-2 h-1 w-1 rounded-full",
+                  "mr-2.5 h-1.5 w-1.5 rounded-full",
                   active === s ? "bg-selected" : "bg-subtle",
                 )}
               />
@@ -100,7 +100,7 @@ function SettingsPage() {
                           setSelectedEngine(option.id);
                         }}
                         className={cn(
-                          "mono flex items-center gap-2 rounded-sm px-3 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:text-subtle",
+                          "mono flex items-center gap-2 rounded-sm px-3 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:text-subtle",
                           settings.defaultEngine === option.id
                             ? "bg-surface text-selected shadow-sm ring-1 ring-selected/45"
                             : "text-muted-foreground hover:text-ivory",
@@ -152,7 +152,7 @@ function SettingsPage() {
           {active === "About" && (
             <>
               <Panel title="Application">
-                <div className="mono grid grid-cols-[160px_1fr] gap-y-2 text-[12px]">
+                <div className="mono grid grid-cols-[160px_1fr] gap-y-2 text-sm">
                   <span className="text-subtle">Product</span>
                   <span className="text-ivory">{APP_NAME}</span>
                   <span className="text-subtle">Version</span>
@@ -164,7 +164,7 @@ function SettingsPage() {
                   <span className="text-subtle">Backend</span>
                   <span className="text-ivory">FastAPI · {settings.backendUrl}</span>
                 </div>
-                <p className="mt-4 text-[12px] text-muted-foreground">{APP_DESCRIPTION}</p>
+                <p className="mt-4 text-sm text-muted-foreground">{APP_DESCRIPTION}</p>
               </Panel>
               <Panel title="Hardware">
                 <HardwarePanel />
@@ -194,13 +194,13 @@ function CloudConnectionSection() {
         label="Cloud API"
         hint="Requests go through this site's own server, which holds the access token. There is nothing to configure here."
       >
-        <span className="text-[12px] text-ivory">Status: {statusLabel}</span>
+        <span className="text-sm text-ivory">Status: {statusLabel}</span>
       </SettingRow>
       <SettingRow
         label="Cloud storage"
         hint="Logical quota covering every stored file, upload attempt and unexplained object found by scans. Not a provider-enforced limit."
       >
-        <span className="mono text-[12px] text-ivory">
+        <span className="mono text-sm text-ivory">
           {usage
             ? `${formatGiB(usage.storage.logical_bytes)} of ${formatGiB(usage.storage.budget_bytes)}`
             : (error ?? "Loading…")}
@@ -211,7 +211,7 @@ function CloudConnectionSection() {
         hint="The app's own estimate of Render outbound traffic. Render's dashboard meter is authoritative; the owner records it with python -m app.cloud.admin budget record-meter."
       >
         {usage ? (
-          <div className="space-y-1 text-[12px]">
+          <div className="space-y-1 text-sm">
             <div className="mono text-ivory">
               {formatGiB(usage.bandwidth.effective_used_bytes)} of{" "}
               {formatGiB(usage.bandwidth.limit_bytes)} used
@@ -229,7 +229,7 @@ function CloudConnectionSection() {
             </div>
           </div>
         ) : (
-          <span className="text-[12px] text-muted-foreground">{error ?? "Loading…"}</span>
+          <span className="text-sm text-muted-foreground">{error ?? "Loading…"}</span>
         )}
       </SettingRow>
     </>
@@ -294,7 +294,7 @@ function LocalConnectionSection() {
             }}
             aria-label="Backend URL"
             aria-invalid={Boolean(error)}
-            className="mono h-8 w-72 max-w-full rounded-sm border border-border bg-surface-2 px-2 text-[12px] text-ivory"
+            className="mono h-9 w-72 max-w-full rounded-sm border border-border bg-surface-2 px-2.5 text-sm text-ivory transition-colors duration-150"
           />
           <ButtonPro
             type="submit"
@@ -324,12 +324,12 @@ function LocalConnectionSection() {
             Reset to default
           </ButtonPro>
         </div>
-        {error && <p className="text-[11px] text-destructive">{error}</p>}
+        {error && <p className="text-xs text-destructive">{error}</p>}
         {test.state === "ok" && (
-          <p className="text-[11px] text-success">{test.url} answered /health.</p>
+          <p className="text-xs text-success">{test.url} answered /health.</p>
         )}
         {test.state === "failed" && (
-          <p className="text-[11px] text-destructive">{test.url} did not answer /health.</p>
+          <p className="text-xs text-destructive">{test.url} did not answer /health.</p>
         )}
       </form>
     </SettingRow>
@@ -387,21 +387,19 @@ function PipelineConfigPanel() {
 
   return (
     <Panel title="Pipeline parameters · read-only">
-      <p className="mb-3 text-[12px] text-muted-foreground">
+      <p className="mb-3 text-sm text-muted-foreground">
         These values are set on the backend (<span className="mono">backend/.env</span>) and apply
         to every job. They can&apos;t be changed from the browser, because the pipeline reads them
         when the backend starts.
       </p>
       {status !== "connected" ? (
-        <p className="text-[12px] text-subtle">
-          Connect the backend to view its current parameters.
-        </p>
+        <p className="text-sm text-subtle">Connect the backend to view its current parameters.</p>
       ) : error ? (
-        <p className="text-[12px] text-destructive">{error}</p>
+        <p className="text-sm text-destructive">{error}</p>
       ) : !config ? (
-        <p className="text-[12px] text-subtle">Loading…</p>
+        <p className="text-sm text-subtle">Loading…</p>
       ) : (
-        <dl className="mono grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-[240px_1fr]">
+        <dl className="mono grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[240px_1fr]">
           {rows.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-subtle">{k}</dt>
@@ -437,10 +435,10 @@ function SettingRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-3 rounded-sm border border-border bg-surface-2/60 p-4 md:grid-cols-[280px_1fr] md:gap-6">
+    <div className="nc-tile grid grid-cols-1 items-start gap-3 rounded-sm border border-border p-4 sm:p-5 md:grid-cols-[280px_1fr] md:gap-6">
       <div>
-        <div className="text-[13px] text-ivory">{label}</div>
-        {hint && <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>}
+        <div className="text-base text-ivory">{label}</div>
+        {hint && <div className="mt-1 text-sm leading-relaxed text-muted-foreground">{hint}</div>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center">{children}</div>
     </div>
@@ -465,7 +463,7 @@ function Segmented({
           onClick={() => onChange(o)}
           aria-pressed={value === o}
           className={cn(
-            "mono rounded-sm px-3 py-1 text-[11px] transition-colors",
+            "mono rounded-sm px-3 py-1 text-xs transition-colors",
             value === o
               ? "bg-surface text-selected shadow-sm ring-1 ring-selected/45"
               : "text-muted-foreground hover:text-ivory",

@@ -2,7 +2,7 @@
 
 **Turn a set of photographs of an object into a coloured 3D mesh.**
 
-NeuralCanvas is a full-stack web application around a multi-view 3D reconstruction pipeline. You upload photographs of an object; it removes the backgrounds, estimates camera poses with [COLMAP](https://colmap.github.io/), trains a neural radiance field with NVIDIA [Instant-NGP](https://github.com/NVlabs/instant-ngp), extracts and cleans a mesh, and exports it as GLB, OBJ and PLY. A browser workspace shows every stage, the live logs, hardware telemetry and a 3D preview of the result.
+NeuralCanvas is a full-stack web application around a multi-view 3D reconstruction pipeline. You upload photographs of an object; it removes the backgrounds, estimates camera poses with [COLMAP](https://colmap.github.io/), trains a neural radiance field with NVIDIA [Instant-NGP](https://github.com/NVlabs/instant-ngp), extracts a mesh, checks it for clipping, cleans it up only where a topology safety check allows, and exports it as GLB, OBJ and PLY. A browser workspace shows every stage, the live logs, hardware telemetry and a 3D preview of the result.
 
 It runs in two modes:
 
@@ -22,7 +22,10 @@ It runs in two modes:
 ## Contents
 
 - [Features](#features)
+- [Tech stack](#tech-stack)
 - [How the pipeline works](#how-the-pipeline-works)
+- [Mesh diagnostics and cleanup safety](#mesh-diagnostics-and-cleanup-safety)
+- [Reconstruction metrics](#reconstruction-metrics)
 - [Architecture](#architecture)
 - [Cloud mode](#cloud-mode)
 - [Requirements](#requirements)
@@ -55,6 +58,7 @@ Implemented and tested in local mode:
 - **Camera estimation.** COLMAP feature extraction, exhaustive matching and sparse mapping, converted to an Instant-NGP `transforms.json`. The stage fails clearly when too few images register.
 - **Neural reconstruction.** Instant-NGP training as a subprocess, with live progress, loss and step-rate logging.
 - **Mesh extraction** (marching cubes) and **mesh cleanup** (repair, floater removal, Taubin smoothing, adaptive decimation). The Stage 5 mesh is never modified.
+- **Mesh diagnostics and cleanup safety.** A read-only clipping check reports whether the extraction box cut the object, and a topology safety gate rejects any cleanup that adds holes or non-manifold edges, falling back to the original mesh. The viewer states which mesh is exported and why. See [Mesh diagnostics and cleanup safety](#mesh-diagnostics-and-cleanup-safety).
 - **Verified exports.** Original and cleaned meshes in GLB, OBJ and PLY, each checked on disk before it is offered.
 - **3D viewer** (Three.js) with wireframe, statistics, a PNG snapshot of the view, and the original and masked source images.
 - **Live monitoring.** Per-stage progress, an incremental log terminal, and GPU/CPU/RAM/VRAM telemetry from `nvidia-smi` (polled every 1.5 s in local mode; reported by the GPU worker in cloud mode).
@@ -62,9 +66,10 @@ Implemented and tested in local mode:
 - **Run control.** Run the whole pipeline, run or retry one stage, reset from a stage, and pause, resume or cancel a running pipeline.
 - **Job management.** Jobs table with search, filters, sorting and pagination; CSV export; single and bulk deletion with confirmation (running jobs are refused; deletion removes only the job's own folder, never follows symlinks, and is idempotent). `PROTECTED_JOB_IDS` makes chosen jobs undeletable.
 - **Availability.** The header shows the backend (local mode) or the API and the GPU workstation separately (cloud mode), with automatic reconnection; actions that need the backend are disabled with an explanation while it is offline. See [Status indicators](#status-indicators).
-- **Recorded statistics only.** Values that were never captured read **Not recorded**; PSNR, which the pipeline does not measure, reads **Not evaluated**.
-- **Settings** saved in the browser: backend URL (with a connection test), default engine, dense tables and terminal-on-launch; pipeline parameters are shown read-only from the backend.
-- **Built-in user guide** at `/guide`, dark (Graphite) and light (Sand) themes, and a resizable, collapsible sidebar.
+- **Reconstruction metrics.** A metrics page per job (`/jobs/<id>`) covering quality, dataset and COLMAP registration, training (with a loss-by-step chart), per-stage performance, mesh topology and the cleanup and export decision; a technical summary on the dashboard and in the viewer; and a side-by-side **Compare** of two to four jobs. See [Reconstruction metrics](#reconstruction-metrics).
+- **Recorded statistics only.** Values that were never captured read **Not recorded**; PSNR, SSIM and LPIPS, which the pipeline does not measure, read **Not evaluated**.
+- **Settings** saved in the browser: backend URL (with a connection test), default engine, theme, dense tables and terminal-on-launch; pipeline parameters are shown read-only from the backend.
+- **Built-in user guide** at `/guide`; dark and light themes (plus *System*, which follows the device), switchable from the top bar; and a resizable, collapsible sidebar. The 3D viewport stays neutral in both themes.
 
 Cloud mode (deployed):
 
@@ -72,7 +77,33 @@ Cloud mode (deployed):
 - A live queue position and approximate wait for each job, and recovery from workstation outages (jobs are requeued and resume from their completed stages).
 - Storage and bandwidth accounting with crash-safe upload recovery; see [Cloud mode](#cloud-mode).
 
+| Upload | Pipeline progress |
+|---|---|
+| ![Ingest panel with the drop zone, engine picker, photo checklist and uploaded thumbnails](frontend/public/guide/upload-dark.png) | ![Pipeline panel with all seven stages completed](frontend/public/guide/pipeline-dark.png) |
+
+## Tech stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19, TanStack Start / Router, Vite, TypeScript, Tailwind CSS 4, Zustand, Three.js (react-three-fiber, drei), Framer Motion, sonner, Lucide icons |
+| Backend API | Python 3.10, FastAPI, Pydantic, Uvicorn; job state on the filesystem in local mode |
+| Reconstruction | rembg (U²-Net), COLMAP, NVIDIA Instant-NGP (CUDA), trimesh, fast-simplification, pygltflib |
+| Cloud mode | Vercel (frontend and server proxy), Render (cloud API), Neon PostgreSQL (psycopg), Backblaze B2 via its S3 API (boto3) |
+| Testing and CI | pytest with `pgserver`, `node --test`, ESLint, Prettier, TypeScript; GitHub Actions |
+
 ## How the pipeline works
+
+```mermaid
+flowchart LR
+    U["1 · Upload<br/>validate JPG / PNG"] --> M["2 · Background removal<br/>rembg"]
+    M --> C["3 · Camera estimation<br/>COLMAP"]
+    C --> T["4 · Reconstruction<br/>Instant-NGP training"]
+    T --> G["5 · Mesh generation<br/>marching cubes + clipping check"]
+    G --> CL["6 · Mesh cleanup<br/>repair · floaters · smoothing · decimation"]
+    CL --> Gate{"Safety gate:<br/>new holes or<br/>non-manifold edges?"}
+    Gate -- "no: accepted" --> EC["7 · Export<br/>cleaned mesh preferred"]
+    Gate -- "yes: rejected" --> EO["7 · Export<br/>original Stage 5 mesh"]
+```
 
 Each job is a folder under `jobs/<job_id>/`. Stage state (status, progress, start and end times) is stored in `pipeline.json` and job metadata in `metadata.json`. A job's overall status and progress are always derived from the persisted stages, so they stay correct across restarts and for jobs created by older versions.
 
@@ -82,9 +113,9 @@ Each job is a folder under `jobs/<job_id>/`. Stage state (status, progress, star
 | 2 | **Background removal** | rembg produces an RGBA cut-out for each image. | `masked_images/` |
 | 3 | **Camera estimation** | COLMAP `feature_extractor` → `exhaustive_matcher` → `mapper`; the best sparse model becomes `transforms.json`. Fails if fewer than `COLMAP_MIN_REGISTRATION_RATIO` of the images register. | `camera/transforms/transforms.json` |
 | 4 | **Reconstruction** | Instant-NGP `scripts/run.py --scene … --n_steps … --save_snapshot …`. Final loss, steps/s, checkpoint count and peak VRAM are recorded. | `instant_ngp/snapshot.msgpack`, `training.log` |
-| 5 | **Mesh generation** | Instant-NGP marching cubes. | `meshes/<run>/mesh.{ply,obj,glb}` |
-| 6 | **Mesh cleanup** | trimesh repair, removal of small disconnected pieces, Taubin smoothing, decimation above a face-count threshold; a `cleanup.json` report. | `meshes/<run>/cleanup/<id>/mesh.{ply,obj,glb}` |
-| 7 | **Export** | Verifies the original and cleaned files and writes a manifest. The viewer prefers the cleaned GLB. | `exports/manifest.json` |
+| 5 | **Mesh generation** | Instant-NGP marching cubes inside the training box, then a read-only clipping check against that box. | `meshes/<run>/mesh.{ply,obj,glb}`, `diagnostics.json` |
+| 6 | **Mesh cleanup** | trimesh repair, removal of small disconnected pieces, Taubin smoothing, decimation above a face-count threshold, then the topology safety gate; a `cleanup.json` report. | `meshes/<run>/cleanup/<id>/mesh.{ply,obj,glb}` (or `rejected_mesh.ply`) |
+| 7 | **Export** | Verifies the original and cleaned files and writes a manifest. The viewer prefers the cleaned GLB when cleanup was accepted, and the original otherwise. | `exports/manifest.json` |
 
 ### COLMAP and Instant-NGP
 
@@ -93,7 +124,81 @@ Neither engine is shipped with NeuralCanvas. Both are separate local builds, cal
 - **COLMAP** is found through `COLMAP_BINARY` (a name on `PATH` or an absolute path; the development workstation uses a CPU build under `<workspace>/engines/colmap/`). A CPU build works (`COLMAP_USE_GPU=false`). Camera estimation occasionally fails to register enough images on the first attempt; retrying the stage usually succeeds (the cloud worker retries it once automatically).
 - **Instant-NGP** ([Müller et al., SIGGRAPH 2022](https://github.com/NVlabs/instant-ngp)) is driven through its own `scripts/run.py`, using `INSTANT_NGP_PYTHON`, which must be the Python version its `pyngp` bindings were compiled for (3.10 here). On startup the backend checks the checkout, the build and the bindings and blocks reconstruction with a clear error if one is missing.
 
+## Mesh diagnostics and cleanup safety
+
+A Stage 5 mesh can be clipped (cut open where the object reached the extraction box), carry floaters (small disconnected pieces), and contain holes or non-manifold edges. NeuralCanvas reports these problems and never lets cleanup make the surface worse. It does **not** guarantee a clean or complete model: cleanup cannot fill areas no photo covered or restore clipped parts.
+
+**Clipping check (Stage 5, read-only).** After marching cubes, `diagnostics.json` is written beside the mesh and a `Clipping check: <verdict> - <reason>` line is logged. Stage 6 repeats the check for its input and output. Verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `clear` | No geometry within one grid cell of the extraction box |
+| `floaters_at_box` | Only small disconnected pieces are cut by or touch the box |
+| `near_box` | The main piece comes within one grid cell of the box (or slightly past it) without being cut |
+| `clipped` | A significant piece is cut open by the box; that part of the object is missing |
+| `box_mismatch` | Much of the significant geometry lies outside the derived box, so clipping cannot be judged |
+| `box_unknown` | No box could be derived; topology only |
+| `empty` | No usable faces |
+| `error` | The check itself failed (logged as *Clipping diagnostics unavailable*); it never fails the stage |
+
+The results are shown in the *Mesh* section of the job's metrics page and in the viewer's *Technical* panel, and are also in the job log (search the terminal for `Clipping check`) and in `diagnostics.json`.
+
+**Topology safety gate (Stage 6).** Cleanup removes pieces under `MESH_CLEANUP_MIN_COMPONENT_FACES` (12) faces, smooths with Taubin smoothing and decimates meshes above `MESH_CLEANUP_DECIMATE_MIN_FACES` (50,000). The gate then counts open (boundary) edges, holes (boundary loops) and non-manifold edges on the original input, on the mesh after floater removal and on the cleaned output; the output is compared against the lower of the first two counts, because floater removal can legitimately delete pieces (and their holes). If any count goes up, the cleaned result is rejected (`mesh_cleanup.status = "rejected"`, reasons in `cleanup.json` and the log), only `rejected_mesh.ply` is kept for inspection, and Stage 7 exports the original Stage 5 mesh. Defects the input already had are allowed.
+
+**What the viewer shows.** The Inspector's *Cleanup* row and *Export* section use these labels (`frontend/src/lib/meshSelection.ts`); *Details* lists the reasons:
+
+| Label | Short | When |
+|---|---|---|
+| Cleaned mesh exported | Accepted | Cleanup passed the safety gate |
+| Cleanup rejected — original mesh exported | Rejected | The gate found new holes or non-manifold edges |
+| Cleanup failed — original mesh exported | Failed | Cleanup raised an error |
+| Cleanup not run — original mesh exported | Not run | Stage 6 has not run on the current Stage 5 mesh |
+| Cleaned mesh unavailable — original mesh exported | Unavailable | Cleanup succeeded but its files failed export verification |
+
+| Clipping check in the log | Safety gate rejecting a cleanup | Export section after a rejection |
+|---|---|---|
+| ![Terminal filtered on "Clipping check": the cleanup input and output are both reported as clipped on +y](frontend/public/guide/clipping-log-dark.png) | ![Terminal filtered on "safety gate": cleanup opened 135 new holes and 172 non-manifold edges, so the original Stage 5 mesh is used](frontend/public/guide/cleanup-log-dark.png) | ![Viewer Export section: "Cleanup rejected — original mesh exported" with the reasons expanded](frontend/public/guide/cleanup-dark.png) |
+
+## Reconstruction metrics
+
+`GET /api/jobs/{id}` returns a `metrics` object (version 1) built from what the job recorded; the job list and dashboard responses leave it out (`metrics: null`) to keep polling light. It is assembled read-only from the job record, `pipeline.json`, the COLMAP text model, `diagnostics.json`, `cleanup.json` and the export manifest. The metrics object contains no file-system paths. In cloud mode the worker uploads the same view, so metrics persist in the existing `job_view` column with no migration.
+
+| Section | Contents | Recorded from |
+|---|---|---|
+| Quality | PSNR, SSIM and LPIPS (*Not evaluated*, with the reason), final training loss | — / Stage 4 |
+| Dataset | Photos uploaded, background-removal counts, eligible and registered images, registration %, camera model, sparse points, mean track length, observations per image, mean reprojection error | Stages 2–3 |
+| Training | Steps completed vs configured, final loss, a loss history of up to 200 points, duration, steps/s, peak VRAM, checkpoints, GPU, driver and CUDA | Stage 4 |
+| Performance | Start, finish and duration per stage, processing time (stages 2–7, only when all were timed) and the slowest stage | Pipeline state |
+| Mesh | Extraction method, grid resolution and density threshold, extraction bounds, raw vertex and face counts, clipping verdict, connected pieces, largest piece share, open, non-manifold and degenerate edges/faces | Stages 5–6 |
+| Cleanup & export | Decision, reasons, topology before and after, what was removed, smoothed and decimated, which mesh is exported and why, file sizes per format | Stages 6–7 |
+
+**Not evaluated, by design.** Every uploaded photo is used for training and no evaluation renders are made, so there are no held-out views to score; PSNR, SSIM and LPIPS are never derived from the training loss. The training loss is the moving average Instant-NGP reports for its own training rays, so it is not comparable across different photo sets. A possible opt-in evaluation mode (not implemented) would hold back every *n*-th registered photo, train on the rest, render the held-out poses after Stage 4 and store PSNR and SSIM (and LPIPS, which needs an extra network) with the number of evaluation images.
+
+**Older jobs.** Jobs that ran before this version are read back where their files allow it (the training log for the loss history and steps, the COLMAP model for registration, the masked images for background-removal counts), labelled *older run*. Stage timings, GPU, driver, VRAM and extraction parameters that were never saved read *Not recorded*. Nothing is written back to old jobs.
+
 ## Architecture
+
+### At a glance
+
+```mermaid
+flowchart LR
+    User["Browser"]
+    subgraph Hosted["Hosted services (no GPU)"]
+        V["Vercel<br/>frontend + server proxy"]
+        R["Render<br/>cloud API: jobs, queue,<br/>state, storage access"]
+        N[("Neon PostgreSQL")]
+        S[("Backblaze B2<br/>private bucket")]
+    end
+    subgraph WS["GPU workstation (owner's machine)"]
+        W["GPU worker<br/>COLMAP · Instant-NGP<br/>mesh · cleanup · export"]
+    end
+    User --> V --> R
+    R --> N
+    R --> S
+    W -- "outbound only: claims jobs,<br/>sends logs and results" --> R
+```
+
+The backend API coordinates jobs, storage, state and the worker; it runs no reconstruction. COLMAP and Instant-NGP run only on the GPU workstation, in a separate worker process that is started manually, so reconstruction is available only while that worker runs. In local mode the same pipeline runs inside a FastAPI backend on the workstation itself.
 
 ### Local mode
 
@@ -200,7 +305,7 @@ While the workstation is offline you can still open the site, create jobs, uploa
 | COLMAP | A local build or a packaged binary; CPU-only works. |
 | Instant-NGP | A local CUDA build with Python bindings (`build/pyngp*.so`). |
 
-Hardware used for development: an **RTX 2050 with 4 GB VRAM** handled ~100 images at 800×800 (peak ≈1.35 GB during training; 35,000 steps in about 21 minutes), ~15 GB RAM, a multi-core x86-64 CPU (COLMAP on CPU is the slowest stage). Allow a few hundred MB of disk per job; the cloud worker needs 10 GB free before it claims a job.
+Hardware used for development: an **RTX 2050 laptop GPU with 4 GB VRAM**, ~15 GB RAM and a multi-core x86-64 CPU. On it, test objects of 50–200 photos trained (35,000 steps) in roughly 20–30 minutes with under 2 GB of peak training VRAM; COLMAP on the CPU adds several minutes. These are observations from one machine, not guarantees. Allow a few hundred MB of disk per job; the cloud worker needs 10 GB free before it claims a job.
 
 ## Local installation
 
@@ -290,7 +395,7 @@ In cloud mode the reconstruction runs in the GPU worker, a process you start on 
 ### Start
 
 ```bash
-cd ~/Projects/NeRF_Workspace_Final/website/backend
+cd <workspace>/website/backend
 set -a
 . ../../cloud-setup/worker.env
 set +a
@@ -358,11 +463,12 @@ API and workstation are independent: a healthy API with the workstation off is *
 
 1. **Create a job** on the Dashboard (**Create New Job**, or *Continue existing job*). Choosing images without a job creates one when you upload.
 2. **Choose photographs**: **Browse files**, **Browse folder** or drag and drop images or folders. Review the list (folder paths, renamed duplicates, skipped files), then **Upload**.
-   - Take 24–500 sharp photos circling the object with plenty of overlap; consistent lighting, uncluttered background. Transparent and very shiny objects are hard.
+   - Roughly 60–150 sharp photos circling the object with plenty of overlap work well; at least 6 are required, but six does not guarantee a usable model. Use consistent lighting and an uncluttered background. Transparent and very shiny objects are hard.
+   - If the dashboard reports unfinished uploads, add the same files again; the job cannot start until they arrive intact.
 3. **Start Reconstruction.** Every remaining stage runs in order; a failed stage can be retried. Pause, resume and cancel are on the dashboard.
 4. **Monitor** stage progress, the searchable log terminal and the hardware panel.
-5. **Inspect** the Pipeline Snapshot and open **Viewer** to orbit the mesh, compare cleaned and original meshes, view source images and save a PNG snapshot.
-6. **Export** GLB, OBJ or PLY from the Viewer. **Jobs** lists, filters, exports (CSV) and deletes jobs; **History** shows finished runs.
+5. **Inspect** the Pipeline Snapshot and open **Viewer**: drag to rotate, scroll to zoom, right-drag to pan and *Reset* to return to the starting view; compare cleaned and original meshes, read the cleanup result in the Inspector, view source images and save a PNG snapshot.
+6. **Export** GLB, OBJ or PLY from the Viewer. **Jobs** lists, filters, exports (CSV) and deletes jobs; **History** shows finished runs; the **Metrics** action on either opens the job's metrics page, and **Compare** shows two to four jobs side by side.
 
 To re-run cleanup and export without retraining:
 
@@ -374,7 +480,19 @@ curl -X POST http://localhost:8000/api/jobs/<job_id>/pipeline/stages/7/run
 
 ## User guide
 
-Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginner-friendly walkthrough: how reconstruction works, how to photograph an object (including on a phone), uploading and the queue, the seven stages, the status indicators and what to expect while the workstation is offline, reading the statistics, exporting, and troubleshooting. Its screenshots are real captures (`frontend/public/guide/`) taken in local mode.
+Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginner-friendly walkthrough, grouped as:
+
+- **Introduction:** what NeuralCanvas does, how photos become a 3D model, photo requirements, formats and limits.
+- **Getting started:** backend or API/workstation status, creating a job, uploading files or folders, choosing the engine, continuing a job.
+- **The pipeline:** the seven stages in plain language.
+- **Monitoring:** job statuses, progress, the log terminal, the queue, and hardware and training statistics.
+- **Mesh quality:** the clipping check, floaters, the cleanup safety gate and every cleanup result label.
+- **Viewing and exporting:** viewer controls, original vs cleaned meshes, GLB/OBJ/PLY downloads.
+- **Reference:** History, Compare and Settings (including the theme), troubleshooting, tips and current limitations.
+
+The Guide adapts its wording to local or cloud mode. Its screenshots (`frontend/public/guide/`, a dark and a light variant of each, swapped with the theme) are real captures of the app in local mode.
+
+![The in-app Guide, dark theme](docs/screenshots/guide-dark.png)
 
 ## Export formats
 
@@ -384,11 +502,7 @@ Open **Guide** in the sidebar (or **How to use** on the dashboard) for a beginne
 | **OBJ** | ✓ | ✓ | Vertex colours as extra values on `v` lines (non-standard but widely read) |
 | **PLY** | ✓ | ✓ | Vertex colours |
 
-Meshes carry vertex colours, not UV textures.
-
-Stage 6 has a topology safety gate. It counts open (boundary) edges, holes (boundary loops) and non-manifold edges on the original input, on the mesh after floater removal, and on the cleaned output; the output is compared against the lower of the first two counts, because floater removal can legitimately delete pieces (and their holes). If any count goes up, the cleaned result is rejected (`mesh_cleanup.status = "rejected"`, reasons in `cleanup.json`), only `rejected_mesh.ply` is kept for inspection, and Stage 7 exports the original Stage 5 mesh. Defects the input already had are allowed.
-
-Stage 5 also writes `diagnostics.json` beside each mesh, checking it against its extraction box. Verdicts: `clipped` (a significant piece is cut open by the box), `floaters_at_box` (only small disconnected pieces reach the box), `near_box` (the main piece comes within one grid cell of the box, or slightly past it, without being cut), `clear`, `box_mismatch` (much of the significant geometry lies outside the derived box, so clipping cannot be judged), `box_unknown` (no box could be derived; topology only), `empty` (no usable faces) and `error` (the check itself failed; it never fails the stage). Geometry is never modified by these checks.
+Meshes carry vertex colours, not UV textures. The cleaned variant exists only when cleanup was accepted; otherwise the original is the exported mesh (see [Mesh diagnostics and cleanup safety](#mesh-diagnostics-and-cleanup-safety)). In the Viewer, the Inspector's *Export* section links all three formats of the mesh being shown (with an *Original:* line for the Stage 5 files while the cleaned mesh is shown), and *Export mesh* downloads its GLB. Every file is verified before it is offered; a missing or damaged file is reported instead of served.
 
 ## API overview
 
@@ -401,7 +515,7 @@ Stage 5 also writes `diagnostics.json` beside each mesh, checking it against its
 | GET | `/api/hardware` | GPU, RAM/VRAM and temperature telemetry |
 | GET | `/api/dashboard/summary` | Job counts, medians with sample sizes, storage |
 | POST / GET | `/api/jobs` | Create / list jobs |
-| GET / DELETE | `/api/jobs/{id}` | Job record / delete a job (409 while running) |
+| GET / DELETE | `/api/jobs/{id}` | Job record with its [metrics](#reconstruction-metrics) / delete a job (409 while running) |
 | POST | `/api/jobs/bulk-delete` | Delete several jobs, with a result per job |
 | POST | `/api/jobs/{id}/upload` | Upload images (multipart `files`) |
 | GET | `/api/jobs/{id}/preview/{file}`, `/images/{original\|masked}/{file}` | Thumbnails and source images |
@@ -468,11 +582,11 @@ Tests use temporary folders and databases; they never touch `jobs/`, Neon, B2, R
 
 **Approvals.** Both Deploy jobs run in the GitHub environment `production`, and migrations in `neon-migrations`; [docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md) §5 sets you as the required reviewer for both, so nothing reaches production or the database without approval. Those reviewer rules live in the GitHub repository settings, not in this repository. Vercel's own Git deployments are disabled (`frontend/vercel.json`), so production deploys only come from this workflow.
 
-**Order of operations.** Migrations are never run by Deploy. They follow expand-and-contract: apply an expand migration (`plan`, then `apply`) **before** deploying code that needs it; contract migrations are refused until no older API instance is running and the new code has run for 7 days. Production currently has 0001–0003 applied.
+**Order of operations.** Migrations are never run by Deploy. They follow expand-and-contract: apply an expand migration (`plan`, then `apply`) **before** deploying code that needs it; contract migrations are refused until no older API instance is running and the new code has run for 7 days.
 
 ## Deployment status
 
-**Deployed** for a single private owner: the frontend on Vercel, the cloud API on Render (free web service, region `singapore`, `render.yaml`), Neon PostgreSQL with migrations 0001–0003 applied, and a private, versioned B2 bucket. Deployments go through the GitHub workflows above. The GPU worker runs on the owner's workstation when started manually; reconstruction is only available while it runs.
+**Deployed** for a single private owner: the frontend on Vercel, the cloud API on Render (free web service, see `render.yaml`), Neon PostgreSQL and a private, versioned B2 bucket. Deployments go through the GitHub workflows above. The GPU worker runs on the owner's workstation when started manually; reconstruction is only available while it runs. There is no cloud GPU. The free Render instance sleeps when idle and is not guaranteed to be reachable at any given time.
 
 The ordered setup (Neon, B2, Render, Vercel, GitHub, worker, first job) is in **[docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md)**. `python -m app.cloud.probe_b2` checks the B2 behaviour the design relies on (run it with the B2 variables in your shell only).
 
@@ -481,7 +595,7 @@ The ordered setup (Neon, B2, Render, Vercel, GitHub, worker, first job) is in **
 - **Local mode is single-user** with no authentication and permissive CORS; keep the backend bound to `127.0.0.1`.
 - **No cross-job GPU lock in local mode.** Runs execute inside the HTTP request that starts them; two simultaneous reconstructions can exhaust a small GPU. The cloud worker waits while the local backend reports a running job (best effort).
 - **Browser folder access** uses native pickers only (a page cannot browse arbitrary paths). The `webkitdirectory` fallback cannot report empty sub-folders; drag and drop and the File System Access picker can.
-- **Quality metrics.** PSNR is not evaluated; throughput is in steps/s. Older jobs show *Not recorded* for values that were not captured.
+- **Quality metrics.** PSNR, SSIM and LPIPS are not evaluated (no held-out views); throughput is in steps/s. Older jobs show *Not recorded* for values that were not captured, and mesh surface area is not calculated.
 - **Mesh quality depends on the capture**: unseen regions are inferred, background removal can clip thin parts, and Stage 6 removes small fragments but does not fill cavities. Vertex colours only, no UV textures.
 - **Cloud mode specifics**: reconstruction needs the workstation and its worker, started manually, and jobs wait in the queue until it runs; one job runs at a time; Render's free instance sleeps after 15 idle minutes (about a minute to wake); the 6 GiB quota is logical, not provider-enforced; download bandwidth through a leaked link cannot be capped by the app; the Render bandwidth meter is entered manually; wait estimates are approximate.
 - **Small GPU.** The development GPU has 4 GB of VRAM; very large photo sets or high resolutions can run out of memory.
@@ -490,9 +604,9 @@ The ordered setup (Neon, B2, Render, Vercel, GitHub, worker, first job) is in **
 ## Not yet implemented
 
 - Text-to-3D (shown in the engine picker as *Work in progress* and cannot be selected).
-- The Compare page (labelled work in progress).
+- Engine comparison on the same photos (the Compare page compares jobs; a second engine does not exist yet).
 - Viewer-side caching of downloaded models, resuming a stage from the middle (an interrupted stage starts again), and masked images in cloud mode.
-- Optional quality evaluation (held-out-view PSNR).
+- Optional quality evaluation (held-out-view PSNR, SSIM and LPIPS; see [Reconstruction metrics](#reconstruction-metrics)).
 - Multi-user accounts or anonymous per-device workspaces; cloud mode is a single private owner deployment.
 
 ## Text-to-3D (future direction)
@@ -501,31 +615,39 @@ Instant-NGP needs many photographs of a real object. A planned second workflow w
 
 ## Screenshots
 
-All screenshots are real captures of a running instance (no mockups).
+All screenshots are real captures of the current app running in local mode (no mockups), taken at 1440×900 unless they are panel crops. The Guide images live in `frontend/public/guide/` (dark and light variants); the full-page captures live in `docs/screenshots/`.
 
-> **Sample data:** the scene shown is 100 RGBA 800×800 views named `r_0.png`–`r_99.png` of a hot dog on a plate. It closely resembles the *hotdog* scene of the NeRF synthetic (Blender) dataset (Mildenhall et al., 2020), but its source has **not been confirmed**. If you redistribute it, check its origin and terms first.
+> **Sample data:** the model shown is a completed reconstruction of 200 RGBA 800×800 renders named `r_0.png`–`r_199.png` of an upholstered chair. They closely resemble the *chair* scene of the NeRF synthetic (Blender) dataset (Mildenhall et al., 2020), but their source has **not been confirmed**; check the origin and terms before redistributing them. The cleanup-rejection images come from a second test job whose photos are deliberately not shown; its cleanup was re-run with the current code to produce them. The mesh is shown as reconstructed, without retouching.
 
-| User guide, cloud mode (dark) | User guide, local mode (light) |
+| Dashboard (dark) | Dashboard (light) |
 |---|---|
-| ![User guide in cloud mode with the API and GPU workstation indicators, dark theme](docs/screenshots/guide-dark.png) | ![User guide in local mode with the backend indicator, light theme](docs/screenshots/guide-light.png) |
+| ![Dashboard in the dark theme: Ingest panel, hardware telemetry and status bar](docs/screenshots/dashboard-dark.png) | ![Dashboard in the light theme](docs/screenshots/dashboard-light.png) |
 
-| Dashboard (light) | Pipeline stages |
+| Completed job with logs | Jobs |
 |---|---|
-| ![Dashboard, light theme](docs/screenshots/dashboard-light.png) | ![Seven completed pipeline stages](docs/screenshots/pipeline-light.png) |
+| ![Pipeline panel with seven completed stages and the terminal showing the export log](docs/screenshots/job-completed-dark.png) | ![Jobs table with status, progress, training time and actions](docs/screenshots/jobs-dark.png) |
 
-| Job statistics and Pipeline Snapshot | 3D viewer |
+| 3D viewer | Viewer export options |
 |---|---|
-| ![Recent jobs, engine statistics and training metrics](docs/screenshots/dashboard-stats-dark.png) | ![Viewer showing the production mesh, inspector and exports](docs/screenshots/viewer-dark.png) |
+| ![Viewer with the reconstructed chair mesh, toolbar and inspector](docs/screenshots/viewer-dark.png) | ![Viewer inspector showing "Cleaned mesh exported" with GLB, OBJ and PLY downloads](docs/screenshots/viewer-export-dark.png) |
 
-| Collapsed sidebar (icon rail) | Dashboard (dark) |
+| History | Settings |
 |---|---|
-| ![Collapsed sidebar rail](docs/screenshots/sidebar-collapsed-dark.png) | ![Dashboard, dark theme](docs/screenshots/dashboard-dark.png) |
+| ![History of finished jobs with training time, final loss and exports](docs/screenshots/history-dark.png) | ![Settings, Interface section with the theme switch](docs/screenshots/settings-dark.png) |
 
-| History | Mobile |
+| Job metrics | Compare |
 |---|---|
-| ![History of completed jobs](docs/screenshots/history-light.png) | ![Mobile layout](docs/screenshots/mobile-dark.png) ![Guide on mobile in cloud mode, with the API and GPU indicators](docs/screenshots/guide-mobile-light.png) |
+| ![Job metrics page: headline values, the quality section explaining why PSNR is not evaluated, and the training-loss chart](docs/screenshots/metrics-dark.png) | ![Compare page with two jobs side by side as bars and a table of all compared values](docs/screenshots/compare-dark.png) |
 
-The three Guide screenshots are current (cloud mode with the API and GPU workstation indicators, local mode, and phone width; captured against test data). The other screenshots are of local mode and predate the cloud-mode status indicators, the queue and phone capture; the layout is otherwise current.
+| Cleanup decision on the metrics page | User guide (light) |
+|---|---|
+| ![Cleanup and export section of a rejected cleanup: the original mesh is exported, with the safety-gate reasons and topology table](docs/screenshots/metrics-cleanup-dark.png) | ![In-app user guide in the light theme](docs/screenshots/guide-light.png) |
+
+| Viewer (light) | Mobile |
+|---|---|
+| ![Viewer in the light theme with a neutral viewport](docs/screenshots/viewer-light.png) | ![Dashboard at phone width](docs/screenshots/mobile-dark.png) |
+
+The upload, pipeline and diagnostics images appear in [Features](#features) and [Mesh diagnostics and cleanup safety](#mesh-diagnostics-and-cleanup-safety).
 
 ## Credits and licences
 
